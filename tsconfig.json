@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2021", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "strict": true, "noEmit": true,
+    "skipLibCheck": true, "noUnusedLocals": true, "noFallthroughCasesInSwitch": true,
+    "types": ["node", "vite/client"], "resolveJsonModule": true
+  },
+  "include": ["src", "tests", "tools"]
+}
