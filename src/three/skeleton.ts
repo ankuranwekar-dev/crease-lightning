@@ -6,7 +6,7 @@ export type HandPose = 'relax' | 'grip' | 'ball' | 'open' | 'cup' | 'fist' | 'po
 export interface Pose extends Spec {
   /** what the face says: delight, effort (0..1) */ feel?: [number, number];
   handL?: HandPose; handR?: HandPose; /** a direction each palm should face, if it matters */ palmL?: V3; palmR?: V3; /** and where the fingers point */ fingL?: V3; fingR?: V3;
-  /** knees apart (radians, + = outwards) */ splay?: number; /** toe-down angle of each foot, overrides the automatic one */ pitchL?: number; pitchR?: number; kneeL?: V3; kneeR?: V3;
+  /** knees apart (radians, + = outwards) */ splay?: number; /** toe-down angle of each foot, overrides the automatic one */ pitchL?: number; pitchR?: number;
   /** hands swapped on the bat (never needed for a mirrored pose) */ curve?: number;
 }
 export interface FigureData { bones: string[]; par: number[]; head: number[][]; tail: number[][] }
@@ -93,7 +93,7 @@ export class Rig {
         const fa0 = goal.clone().sub(this.pos[ua]).normalize(), fw = fing ? v(fing).normalize() : fa0.clone(), pn = palm ? v(palm) : S.clone().negate(); let d = pn.clone().negate(); d = d.addScaledVector(fw, -d.dot(fw)); if (d.lengthSq() < 1e-4) d = UP.clone(); d.normalize(); qh = frame(H.fwd, H.dors, fw, d); wrist.addScaledVector(fw, -0.09 * s).addScaledVector(d, 0.012 * s);
       }
       let pole = P.elbow ? v(P.elbow) : UP.clone().multiplyScalar(-0.8).addScaledVector(F, -0.55).addScaledVector(out, 0.35);
-      if (onBat) pole = UP.clone().multiplyScalar(-0.75).addScaledVector(out, 0.55).addScaledVector(F, 0.05);
+      const own = L ? P.elbowL : P.elbowR; if (own) pole = v(own); else if (onBat) pole = UP.clone().multiplyScalar(-0.75).addScaledVector(out, 0.55).addScaledVector(F, 0.05);
       let g = this.limb(this.pos[ua], wrist, k.lu * s, k.lf * s, pole);
       if (!qh) { // hand carries on from the forearm; the target is the middle of the palm
         const dir = g.end.clone().sub(g.mid).normalize(); const w2 = goal.clone().addScaledVector(dir, -0.085 * s); g = this.limb(this.pos[ua], w2, k.lu * s, k.lf * s, pole); }

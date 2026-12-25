@@ -22,12 +22,16 @@ You can change the keys in Settings.
 
 ## The cameras
 
-- **Playing a ball:** four views. Broadcast, Close, High and Batter's Eye (from behind the batter; right on the pad is right on the screen).
+- **Playing a ball:** four views. Broadcast, Close, High and Batter's Eye (from behind the batter; looking up the pitch).
 - **After the shot:** the director cuts between nine cameras: low behind the ball, on a rail beside it, a drone, the rope, up with a six, looking back at a six, into the crowd, behind a man under a high catch, and the high field camera. When you must judge a run or a throw, the high camera stays on.
 - **Replays:** two or three angles, cut together, with slow motion that eases in and out. Wickets, sixes, dropped catches and some fours.
 - **Big moments:** three angles each for the umpire, the walk out and back, celebrations and the raised bat. The ground is seen from the air at the start of an innings.
 
 Settings has FILM CAMERAS and CAMERA MOVEMENT to turn the moves off. The cameras only read the simulation.
+
+## Aiming a shot
+
+The pad gives the batter's own directions, as he stands facing the bowler. Up is a straight drive back past the bowler. Right is his right: the off side for a right-hander, the leg side for a left-hander. Down is fine, behind him. A yellow arrow on the pitch shows the aim. Settings, SHOT DIRECTIONS, changes this to the directions seen on the screen.
 
 ## The physics
 

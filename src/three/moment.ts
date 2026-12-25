@@ -30,9 +30,9 @@ function fielder(sim: BallSim, F: Fielder, f: number, o: MomentOpts): [string, P
 }
 export function batAnim(sim: BallSim): P.BatAnim {
   const b = sim.bat, short = sim.isShort(), c = crossY(sim.path, 1.4), lineX = c ? c.x * sim.hand : 0;
-  if (!b) { const pend = sim.ai?.shot; if (pend) { const cc = crossY(sim.path, pend.yc); if (cc) return { shot: pend, tc: cc.t, bx: cc.x * sim.hand, bz: cc.z, yc: pend.yc, swing: cc.t - pend.tsw, az: pend.az, hit: false, short, lineX }; } return { shot: null, tc: sim.tPlay, bx: 0, bz: 0, yc: 1.9, swing: 0, az: 0, hit: false, short, lineX, duck: !!c && c.z > 1.45 && Math.abs(lineX) < 0.45 }; }
-  const at = sim.shotAt >= 0 ? sim.shotAt * DT : b.t - b.shot.tsw, arrive = Math.max(at + b.shot.tsw * 0.8, Math.min(at + b.shot.tsw * 1.25, b.t));
-  return { shot: b.shot, tc: b.grade === 'miss' ? at + b.shot.tsw : arrive, bx: b.bx, bz: Math.max(0.12, b.bz), yc: b.yc, swing: at, az: b.shot.az, hit: !!b.ball, short, lineX };
+  if (!b) { const pend = sim.ai?.shot; if (pend) { const cc = crossY(sim.path, pend.yc); const dl = sim.ai!.delta, tc = cc ? cc.t - dl + Math.max(-0.2 * pend.tsw, Math.min(0.25 * pend.tsw, dl)) : 0; if (cc) return { shot: pend, tc, bx: cc.x * sim.hand, bz: cc.z, yc: pend.yc, go: tc - (pend.foot === 'd' ? 0.5 : 0.3), tp: sim.tPlay, az: pend.az, hit: false, short, lineX }; } return { shot: null, tc: sim.tPlay, bx: 0, bz: 0, yc: 1.9, go: 0, tp: sim.tPlay, az: 0, hit: false, short, lineX, duck: !!c && c.z > 1.45 && Math.abs(lineX) < 0.45 }; }
+  const own = !sim.ai, at = sim.shotAt >= 0 ? sim.shotAt * DT : b.t - b.shot.tsw, arrive = Math.max(at + b.shot.tsw * 0.8, Math.min(at + b.shot.tsw * 1.25, b.t));
+  return { shot: b.shot, tc: b.grade === 'miss' ? at + b.shot.tsw : arrive, bx: b.bx, bz: Math.max(0.12, b.bz), yc: b.yc, go: own ? at : arrive - (b.shot.foot === 'd' ? 0.5 : 0.3), tp: sim.tPlay, az: b.shot.az, hit: !!b.ball, short, lineX };
 }
 export function moment(sim: BallSim, o: MomentOpts): Actor[] {
   const out: Actor[] = [], t = o.t, live = sim.liveT >= 0;

@@ -1,7 +1,7 @@
 import { bowlerAt, bowlerTravel, isSpin, phases, runSpeed } from '../sim/bowling';
 import type { Player } from '../core/types';
-import type { Shot } from '../sim/shots';
-import { add, ARM, nrm, shoulders, Spec, V3 } from './rig';
+import { add, ARM, mirror, nrm, shoulders, Spec, V3 } from './rig';
+export { mirror }; export { batterPose } from './batting'; export type { BatAnim } from './batting';
 
 const PI = Math.PI;
 const cl = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -11,12 +11,6 @@ const lv = (a: V3, b: V3, t: number): V3 => [L(a[0], b[0], t), L(a[1], b[1], t),
 /** piecewise-smooth keyframes: [time, value]... */
 const K = (t: number, ks: [number, number][]) => { if (t <= ks[0][0]) return ks[0][1]; for (let i = 1; i < ks.length; i++) if (t < ks[i][0]) return L(ks[i - 1][1], ks[i][1], ss(ks[i - 1][0], ks[i][0], t)); return ks[ks.length - 1][1]; };
 const KL = (t: number, ks: [number, number][]) => { if (t <= ks[0][0]) return ks[0][1]; for (let i = 1; i < ks.length; i++) if (t < ks[i][0]) return L(ks[i - 1][1], ks[i][1], (t - ks[i - 1][0]) / (ks[i][0] - ks[i - 1][0])); return ks[ks.length - 1][1]; };
-
-/** Mirror a pose left-to-right about the plane x = X: turns right-handers into left-handers. */
-export function mirror(s: Spec, X: number): Spec {
-  const m = (v: V3 | undefined): V3 | undefined => v && [2 * X - v[0], v[1], v[2]], n = (v: V3): V3 => [-v[0], v[1], v[2]];
-  return { ...s, x: 2 * X - s.x, face: -s.face, twist: -(s.twist ?? 0), hipTwist: s.hipTwist === undefined ? undefined : -s.hipTwist, side: -(s.side ?? 0), fl: m(s.fr)!, fr: m(s.fl)!, toeL: -(s.toeR ?? 0.12), toeR: -(s.toeL ?? -0.12), hl: m(s.hr), hr: m(s.hl), look: m(s.look), ball: m(s.ball), elbow: s.elbow && n(s.elbow), bat: s.bat && { top: m(s.bat.top)!, dir: n(s.bat.dir), face: n(s.bat.face) } };
-}
 
 // --- running -----------------------------------------------------------------------------------------
 /** One leg of the running cycle. u in [0,1): stance (foot fixed on the turf) for the first `st`, then swing. */
@@ -94,86 +88,6 @@ export function bowlerPose(p: Player, relX: number, t: number, ball: boolean): S
   }
   if (ball && t < 0) s.ball = add(s.hr!, t < q.jump ? [0, 0, 0] : nrm([dir[0], dir[1], dir[2]]), 0.05);
   return p.arm === 1 ? s : mirror(s, 0);
-}
-
-// --- batting -----------------------------------------------------------------------------------------------
-interface BK { t: number; hx: number; hy: number; hip: number; lean: number; side: number; tw: number; ff: V3; bf: V3; top: V3; bd: V3; bfHeel: number }
-const mixK = (a: BK, b: BK, t: number): BK => { const w = ss(a.t, b.t, t); return { t, hx: L(a.hx, b.hx, w), hy: L(a.hy, b.hy, w), hip: L(a.hip, b.hip, w), lean: L(a.lean, b.lean, w), side: L(a.side, b.side, w), tw: L(a.tw, b.tw, w), ff: lv(a.ff, b.ff, w), bf: lv(a.bf, b.bf, w), top: lv(a.top, b.top, w), bd: nrm(lv(a.bd, b.bd, w)), bfHeel: L(a.bfHeel, b.bfHeel, w) }; };
-export interface BatAnim {
-  shot: Shot | null; tc: number;       // contact time
-  bx: number; bz: number; yc: number;  // where the sweet spot goes (batter frame)
-  swing: number;                       // time the downswing starts
-  az: number; hit: boolean; short: boolean; lineX: number;
-  duck?: boolean;
-}
-const SW = 0.67; // top hand to sweet spot
-const UP0 = -0.2, UP1 = 0.08; // the bat goes back as the bowler's arm comes over, then waits
-/** The batter at time t (seconds from release). Built as a right-hander, mirrored for left-handers. */
-export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null, idle?: number): Spec {
-  const h = p.look.height, zt = h * 0.445;
-  // side-on, feet either side of the popping crease; hips back and knees soft so that the head is over the toes; hands by the front thigh, bat sloping down to the back toe
-  const stance: BK = { t: -9, hx: -0.47, hy: 1.25, hip: 0.448, lean: 0.62, side: -0.05, tw: -0.04, ff: [-0.28, 1.49, 0], bf: [-0.3, 1.01, 0], top: [0.0, 1.37, zt], bd: nrm([0.05, -0.40, -0.80]), bfHeel: 0 };
-  const lift: BK = { ...stance, hx: -0.42, hip: 0.46, lean: 0.46, side: -0.06, tw: -0.2, top: [-0.02, 1.0, h * 0.555], bd: nrm([0.14, -0.60, 0.72]) };
-  const ks: BK[] = [];
-  const tc = a.tc, sh = a.shot;
-  if (!sh) { // leave: inside the line, bat out of the way; or duck
-    const x = Math.min(0.02, a.lineX - 0.42);
-    const g: BK = a.duck ? { ...lift, hip: 0.27, lean: 0.95, side: 0.1, ff: [-0.28, 1.6, 0], bf: [-0.32, 0.85, 0], top: [-0.25, 1.25, 0.62], bd: nrm([-0.2, -0.5, -0.3]) }
-      : a.short ? { ...lift, hy: 0.95, hip: 0.5, lean: 0.12, bf: [x - 0.1, 0.62, 0], ff: [x - 0.05, 1.1, 0], hx: x - 0.15, top: [x - 0.12, 0.95, h * 0.72], bd: nrm([-0.12, -0.3, 0.95]) }
-        : { ...lift, hx: x - 0.12, hy: 1.5, hip: 0.44, lean: 0.3, side: -0.12, ff: [x, 1.86, 0], bf: [-0.3, 0.98, 0], top: [x - 0.12, 1.55, h * 0.7], bd: nrm([-0.1, -0.1, 0.99]), bfHeel: 0.05 };
-    ks.push({ ...stance, t: Math.min(UP0, tc - 0.5) }, { ...lift, t: Math.min(UP1, tc - 0.27) }, { ...lift, t: tc - 0.26 }, { ...g, t: tc - 0.03 }, { ...g, t: tc + 0.45 }, { ...stance, t: tc + 1.0 });
-  } else {
-    const C: V3 = [a.bx, a.yc, Math.max(0.16, a.bz)], soft = !!sh.soft, loft = sh.el > 10, v = sh.face === 'v', off = sh.az > 0, sq = Math.min(1, Math.abs(sh.az) / 100);
-    let bd: V3 = v ? nrm([0.02 + (off ? 0.12 : -0.1) * sq, loft ? 0.22 : -0.16, -1]) : sh.foot === 'k' ? nrm([off ? -0.75 : 0.82, 0.12, -0.28]) : off ? nrm([0.9, -0.05, -0.2]) : nrm([0.9, 0.18, -0.22]);
-    if (sh.id === 'lateCut' || sh.id === 'upper') bd = nrm([0.75, -0.55, sh.id === 'upper' ? 0.1 : -0.3]);
-    if (sh.id === 'ramp') bd = nrm([0.1, 0.8, -0.15]);
-    if (sh.id === 'loftM') bd = nrm([0.45, 0.2, -0.75]);
-    const top = add(C, bd, -SW), body = v ? 0.36 : 0.62;
-    let c: BK;
-    if (sh.foot === 'f' || sh.foot === 'd') {
-      const adv = sh.foot === 'd' ? a.yc - 1.95 : 0, fx = Math.max(-0.42, Math.min(0.42, C[0] - 0.16)), fy = a.yc - 0.14;
-      c = { t: tc, hx: L(-0.3, fx, 0.55) - 0.08, hy: L(1.0 + adv, fy, 0.6), hip: soft ? 0.425 : 0.44, lean: 0.5, side: -0.2, tw: loft ? 0.45 : 0.1 + 0.35 * sq * (off ? -0.2 : 1.6), ff: [fx, fy, 0], bf: [-0.28, 1.0 + adv, 0], top, bd, bfHeel: 0.07 };
-    } else if (sh.foot === 'k') {
-      c = { t: tc, hx: C[0] - 0.42, hy: a.yc - 0.75, hip: 0.29, lean: 0.55, side: -0.12, tw: off ? -0.3 : 0.9, ff: [C[0] - 0.24, a.yc - 0.28, 0], bf: [-0.32, a.yc - 1.45, 0.02], top, bd, bfHeel: 0.1 };
-    } else {
-      const bx = v ? Math.max(-0.4, Math.min(0.35, C[0] - 0.3)) : off ? Math.max(-0.35, Math.min(0.3, C[0] - 0.62)) : Math.max(-0.5, Math.min(0.1, C[0] - body));
-      const open = !v && !off;
-      c = { t: tc, hx: bx - 0.08, hy: 0.62, hip: 0.5, lean: v ? 0.2 : off ? 0.34 : 0.1, side: v ? -0.03 : 0.04, tw: open ? 1.15 : off && !v ? -0.35 : 0.12, ff: [bx + (open ? -0.28 : 0.02), open ? 0.95 : 0.88, v ? 0.03 : 0], bf: [bx, 0.42, 0], top, bd, bfHeel: 0 };
-    }
-    const st = a.swing, rise: BK = { ...lift, hx: L(lift.hx, c.hx, 0.55), hy: L(lift.hy, c.hy, 0.55), hip: L(lift.hip, c.hip, 0.5), ff: lv(lift.ff, c.ff, 0.8), bf: lv(lift.bf, c.bf, sh.foot === 'b' || sh.foot === 'd' ? 0.85 : 0.2), tw: Math.min(-0.15, c.tw - 0.5), top: v ? [L(-0.12, c.top[0], 0.4), c.hy - 0.28, h * (soft ? 0.52 : 0.62)] : [c.hx - 0.02, c.hy - 0.2, h * (sh.foot === 'k' ? 0.5 : 0.7)], bd: v ? nrm([0.08, -0.7, soft ? 0.35 : 0.72]) : nrm([0.3, -0.72, 0.62]) };
-    { const b0 = Math.min(st, tc - 0.12); ks.push({ ...stance, t: Math.min(UP0, b0 - 0.36) }, { ...lift, t: Math.min(UP1, b0 - 0.165) }, { ...lift, t: b0 - 0.16 }, { ...rise, t: st }); }
-    if (v && !soft) { const mid: BK = { ...c, t: tc - 0.035, top: add(c.top, [-0.02, -0.14, 0.03]), bd: nrm([bd[0], -0.8, -0.62]) }; ks.push(mid); }
-    else if (!v) ks.push({ ...c, t: tc - 0.035, top: add(c.top, [-0.03, -0.12, 0.05]), bd: nrm(sh.foot === 'k' && off ? [-0.3, -0.8, 0.1] : off ? [0.55, -0.75, 0.35] : [0.72, -0.62, 0.15]) });
-    ks.push(c);
-    if (soft) ks.push({ ...c, t: tc + 0.5 }, { ...stance, t: tc + 1.0 });
-    else {
-      const small = sh.V < 9, T = small ? 0.16 : 0.11;
-      if (v) {
-        const zt2 = small ? h * 0.52 : h * 0.72, s1: BK = { ...c, t: tc + T * 0.55, top: add(c.top, [off ? 0.05 * sq : -0.08 * sq, 0.28, 0.16]), bd: nrm([bd[0] * 0.8 + (off ? 0.3 : -0.35) * sq, 0.75, -0.35]) };
-        const s2: BK = { ...c, t: tc + T * 2, hip: c.hip + 0.02, tw: c.tw + 0.3, top: [L(c.hx + 0.1, C[0], 0.3), a.yc + 0.05, zt2], bd: small ? nrm([(off ? 0.4 : -0.6), 0.6, 0.1]) : nrm([(off ? 0.15 : -0.45) * sq - 0.1, 0.35, 0.92]) };
-        const s3: BK = { ...s2, t: tc + T * 3.4, top: [c.hx + 0.05, c.hy + 0.22, h * (small ? 0.55 : 0.84)], bd: small ? s2.bd : nrm([-0.4, -0.62, 0.55]) };
-        ks.push(s1, s2, small ? { ...s2, t: tc + T * 3.4 } : s3, { ...(small ? s2 : s3), t: tc + 0.85 });
-      } else if (off) {
-        const s1: BK = { ...c, t: tc + 0.07, tw: c.tw + 0.35, top: add(c.top, [0.05, 0.12, 0.05]), bd: nrm([0.55, 0.8, 0.05]) }, s2: BK = { ...s1, t: tc + 0.22, tw: c.tw + 0.7, top: [c.hx + 0.12, c.hy + 0.35, h * 0.72], bd: nrm([-0.35, 0.75, 0.5]) };
-        ks.push(s1, s2, { ...s2, t: tc + 0.8 });
-      } else {
-        const s1: BK = { ...c, t: tc + 0.06, tw: c.tw + 0.3, top: add(c.top, [-0.1, 0.12, 0.08]), bd: nrm([0.1, 0.98, 0.1]) }, s2: BK = { ...s1, t: tc + 0.15, tw: c.tw + 0.55, top: [c.hx - 0.2, c.hy + 0.3, h * (sh.foot === 'k' ? 0.5 : 0.74)], bd: nrm([-0.9, 0.35, 0.25]) }, s3: BK = { ...s2, t: tc + 0.27, tw: c.tw + 0.65, top: [c.hx - 0.24, c.hy + 0.08, h * (sh.foot === 'k' ? 0.56 : 0.82)], bd: nrm([-0.45, -0.75, 0.4]) };
-        ks.push(s1, s2, s3, { ...s3, t: tc + 0.85 });
-      }
-    }
-  }
-  let k = ks[0]; for (let i = 0; i < ks.length; i++) { if (t >= ks[i].t) k = i + 1 < ks.length ? mixK(ks[i], ks[i + 1], t) : ks[i]; }
-  if (t < ks[0].t) { const q = idle ?? t, tap = Math.max(0, Math.sin(q * 5.5)) ** 2 * (Math.sin(q * 0.9) > -0.3 ? 0.07 : 0) * cl((ks[0].t - t) * 4); k = { ...k, top: add(k.top, [0, 0, tap]), hip: k.hip + 0.003 * Math.sin(q * 1.8) }; } // tapping the crease
-  const s: Spec = { x: k.hx, y: k.hy, hip: k.hip * h, face: PI / 2, lean: k.lean, side: k.side, twist: k.tw, hipTwist: k.tw * 0.5, fl: k.ff, fr: [k.bf[0], k.bf[1], k.bf[2] + k.bfHeel], toeL: -0.32, toeR: 0.06, elbow: [0.25, 0.5, -0.8], look: ballPos ?? [0.4, 19, 1.8] };
-  const fc = nrm([Math.sin((a.az || 0) * PI / 180) * 0.6, 1, 0]);
-  // keep both hands on the bat: if it is out of reach, move the body to it first, then the bat
-  for (let n = 0; n < 3; n++) {
-    const q = shoulders(s, h, p.look.build), m = ARM * h * 0.96; let ex: V3 = [0, 0, 0];
-    for (const [a0, d0] of [[q.l, 0.05], [q.r, 0.17]] as [V3, number][]) { const g = add(k.top, k.bd, d0), v: V3 = [g[0] - a0[0], g[1] - a0[1], g[2] - a0[2]], D = Math.hypot(v[0], v[1], v[2]); if (D > m) { const e = (D - m) / D; ex = add(ex, v, e * 0.6); } }
-    s.x += ex[0] * 0.75; s.y += ex[1] * 0.75; k = { ...k, top: add(k.top, ex, n === 2 ? -0.6 : -0.15) };
-  }
-  s.bat = { top: k.top, dir: k.bd, face: fc }; s.hl = add(k.top, k.bd, 0.05); s.hr = add(k.top, k.bd, 0.17);
-  return p.bat === 1 ? s : mirror(s, 0);
 }
 
 // --- everyone else ----------------------------------------------------------------------------------------------

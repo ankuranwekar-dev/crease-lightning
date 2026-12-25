@@ -48,7 +48,12 @@ describe('whole matches', () => {
   it('fields always have eleven men, and obey the circle', () => { const p = TEAMS.flatMap(t => t.players).filter(q => q.bowl); for (const b of p.slice(0, 40)) for (const pr of ['attack', 'balanced', 'defend'] as const) for (const d of [2, 4, 5]) { const f = fieldPlaces(pr, b, 12, d, true); expect(f).toHaveLength(11); expect(new Set(f.map(q => q[0])).size).toBe(11); expect(f.filter(([, x, y]) => Math.hypot(x, y < 0 ? y : y > 20.12 ? y - 20.12 : 0) > 29.5).length, `${pr} ${d}`).toBeLessThanOrEqual(d); } });
 });
 describe('controls and picture', () => {
-  it('left is the off side for a right-hander and the leg side for a left-hander', () => { expect(sectorOf(7, 1, true)).toBe(7); expect(sectorOf(7, -1, true)).toBe(3); expect(sectorOf(1, -1, true)).toBe(1); expect(sectorOf(8, -1, true)).toBe(2); expect(sectorOf(5, 1, false)).toBe(1); });
+  it("the pad gives the batter's own directions: his right is the off side for a right-hander and the leg side for a left-hander", () => {
+    const [up, upRight, right, down, left, upLeft] = [1, 2, 3, 5, 7, 8]; for (const h of [1, -1]) { expect(sectorOf(up, h, true)).toBe(1); expect(sectorOf(down, h, true)).toBe(5); }
+    expect(sectorOf(right, 1, true)).toBe(7); expect(sectorOf(upRight, 1, true)).toBe(8); expect(sectorOf(left, 1, true)).toBe(3); expect(sectorOf(upLeft, 1, true)).toBe(2); expect(sectorOf(right, -1, true)).toBe(3); expect(sectorOf(upRight, -1, true)).toBe(2); expect(sectorOf(left, -1, true)).toBe(7);
+    // the other setting: as seen on the screen from the bowler's end, where everything is the other way round
+    expect(sectorOf(down, 1, false)).toBe(1); expect(sectorOf(left, 1, false)).toBe(7); expect(sectorOf(right, 1, false)).toBe(3);
+  });
   const glb = (f: string) => { const b = readFileSync(`art/${f}.glb`), n = b.readUInt32LE(12); return { j: JSON.parse(b.subarray(20, 20 + n).toString('utf8')), bin: b.subarray(28 + n) }; }, F = glb('figure'), rig = new Rig(new Skeleton3(F.j.extras));
   it('every big head is sound at all three distances: no holes in the numbers, faces outwards, within budget', () => {
     const k = rig.k; { const h = HEAD; for (const lod of [0, 1, 2]) for (let cut = 0; cut < 5; cut++) for (const under of [0, 1, 2] as const) { let n = 0; for (const b of [headBits(h, k, lod), hairBits(h, k, lod, cut, under), collarBits(h, k, lod)]) { const v = b.part.length; expect(b.p.every(Number.isFinite) && b.n.every(Number.isFinite)).toBe(true); expect(b.p).toHaveLength(v * 3); expect(b.b).toHaveLength(v * 2); expect(b.i.every(i => i < v)).toBe(true); n += b.i.length / 3; } expect(n, `${lod} ${cut}`).toBeLessThan([16000, 5600, 2100][lod]); } }

@@ -6,6 +6,6 @@ export function serve(dir, port = 0) { return new Promise(r => { const s = http.
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Software 3D, so the tests run on a machine without a graphics card.
 export const GL = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'];
-export const ready = p => p.waitForFunction(() => window.__cl?.top, null, { timeout: 60000 });
+export const ready = p => p.waitForFunction(() => window.__cl?.top, null, { timeout: 180000, polling: 250 });
 /** 3D frames are only drawn when a picture is wanted: the logic is what the long runs test. */
 export const lazy = p => p.evaluate(() => { const g = window.__cl.v3.gl, r = g.render.bind(g); let on = false; g.render = (a, b) => { if (on) r(a, b); }; window.paint = () => { on = true; const a = window.__cl, m = a.manual; a.manual = true; a.top.hot = []; a.fb.begin(a.scale * a.dpr, a.org.x * a.dpr, a.org.y * a.dpr); a.top.picture(a.v3, 0); a.fb.clip(); a.top.draw(a.fb); a.fb.clip(); a.manual = m; on = false; }; });

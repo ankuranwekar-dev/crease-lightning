@@ -32,7 +32,7 @@ export function crane(v: View3, t: number, look = scene.look) { if (settings.sti
 /** Title: a batter puts one over the top, again and again. Slow motion round the moment of contact. */
 export function titlePicture(v: View3, time: number): number {
   const c = time % 7.5, tc = 0.52, T = c < 2.2 ? c - 1.7 : c < 5.2 ? 0.5 + (c - 2.2) * 0.075 : 0.725 + (c - 5.2) * 0.8, p = { ...teamById('nzl').players[1], bat: 1 } as Player, look = lookAt('jacaranda', true); scene.look = MENU;
-  const s = P.batterPose(p, T, { shot: { id: 'loftS', name: '', face: 'v', foot: 'f', az: 10, el: 32, V: 28, yc: 2, x: [0, 0], z: [0, 1], tsw: 0.12 }, tc, bx: 0.12, bz: 0.4, yc: 2.0, swing: tc - 0.12, az: 10, hit: true, short: false, lineX: 0.1 }, null, time), k = Math.min(1, c / 7.5);
+  const s = P.batterPose(p, T, { shot: { id: 'loftS', name: '', face: 'v', foot: 'f', az: 10, el: 32, V: 28, yc: 2, x: [0, 0], z: [0, 1], tsw: 0.12 }, tc, bx: 0.12, bz: 0.4, yc: 2.0, go: tc - 0.3, tp: tc, az: 10, hit: true, short: false, lineX: 0.1 }, null, time), k = Math.min(1, c / 7.5);
   const shot: Shot = { x: 2.9 - k * 0.9, y: 6.4 - k * 0.5, z: 0.75 + k * 0.2, tx: 0.15, ty: 1.5, tz: 1.12, fov: 25, ox: 0.44 };
   shoot(v, [act(11, 't', s, p, 'bat', 'batter')], dress(RED, RED), look, shot, T); v.showBall(T < tc ? [0.12 + (tc - T) * 0.9, 2 + (tc - T) * 27, 0.4 + (tc - T) * 1.9 - 0.4 * Math.min(1, (tc - T) * 3)] : [0.12 + (T - tc) * 4, 2 + (T - tc) * 24, 0.4 + (T - tc) * 15 - 4.9 * (T - tc) ** 2], T, false); return T - tc;
 }

@@ -47,7 +47,7 @@ describe('film cameras', () => {
     for (const { s } of balls.slice(0, 200)) { const sim = new BallSim(s), c = F.playShot(3, sim.hand), b = sim.path.bounces[0]; if (b && b.y > 1.5 && Math.abs(b.x) < 1) expect(F.blocked(c, [b.x, b.y, 0.05], F.people(sim).filter(q => q[2] === 0 && q[1] < -3), [])).toBe(false); }
   });
   it("in batter's eye, right on the pad is right on the screen", () => {
-    const AZ = [0, 0, -48, -88, -135, 180, 138, 90, 46]; for (const h of [1, -1]) { const s = F.playShot(3, h), sec = sectorOf(3, -h, true), a = (AZ[sec] * Math.PI) / 180, u = F.inPicture(s, [Math.sin(a) * h * 3, 3, 0])!, m = F.inPicture(s, [0, 3, 0])!; expect(u[0]).toBeGreaterThan(m[0]); }
+    const AZ = [0, 0, -48, -88, -135, 180, 138, 90, 46]; for (const h of [1, -1]) { const s = F.playShot(3, h), sec = sectorOf(3, h, true), a = (AZ[sec] * Math.PI) / 180, u = F.inPicture(s, [Math.sin(a) * h * 3, 3, 0])!, m = F.inPicture(s, [0, 3, 0])!; expect(u[0]).toBeGreaterThan(m[0]); }
   });
   it('the way in has settled before the ball is bowled', () => { for (const v of [0, 1, 2, 3] as F.ViewId[]) for (const k of [0, 1, 2]) { const b = F.playShot(v, 1); expect(F.openShot(k, b, v, 1)).toEqual(b); const near = F.openShot(k, b, v, 0.97); expect(Math.hypot(near.x - b.x, near.y - b.y, near.z - b.z)).toBeLessThan(0.05); } });
 });

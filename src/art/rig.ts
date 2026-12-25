@@ -20,6 +20,8 @@ export interface Spec {
   look?: V3;                              // what the head faces
   bat?: { top: V3; dir: V3; face: V3 };
   elbow?: V3;                             // pole for both elbows
+  kneeL?: V3; kneeR?: V3;                 // where a knee points, if not over the toes
+  elbowL?: V3; elbowR?: V3;               // or one for each: where the elbow points
   ball?: V3;
 }
 /** Shoulder positions for a described body: pose code needs them to swing an arm on a true circle. */
@@ -30,3 +32,8 @@ export function shoulders(s: Spec, h: number, build = 1): { l: V3; r: V3; neck: 
   return { r: add(add(N, S, -0.022 * h), A, w), l: add(add(N, S, -0.022 * h), A, -w), neck: N, S };
 }
 export const ARM = 0.319; // straight arm, fraction of height
+/** Mirror a pose left-to-right about the plane x = X: turns right-handers into left-handers. */
+export function mirror(s: Spec, X: number): Spec {
+  const m = (v: V3 | undefined): V3 | undefined => v && [2 * X - v[0], v[1], v[2]], n = (v: V3): V3 => [-v[0], v[1], v[2]];
+  return { ...s, x: 2 * X - s.x, face: -s.face, twist: -(s.twist ?? 0), hipTwist: s.hipTwist === undefined ? undefined : -s.hipTwist, side: -(s.side ?? 0), fl: m(s.fr)!, fr: m(s.fl)!, toeL: -(s.toeR ?? 0.12), toeR: -(s.toeL ?? -0.12), hl: m(s.hr), hr: m(s.hl), look: m(s.look), ball: m(s.ball), elbow: s.elbow && n(s.elbow), kneeL: s.kneeR && n(s.kneeR), kneeR: s.kneeL && n(s.kneeL), elbowL: s.elbowR && n(s.elbowR), elbowR: s.elbowL && n(s.elbowL), bat: s.bat && { top: m(s.bat.top)!, dir: n(s.bat.dir), face: n(s.bat.face) } };
+}
