@@ -9,7 +9,7 @@ import { Rng } from '../core/rng';
 import type { BallOutcome, BallEvent, DeliveryPlan, SimInput } from '../core/types';
 import { playerById, teamById } from '../data/teams';
 import { BallSetup, BallSim } from '../sim/ball';
-import { bowlerAt, bowlerTravel, isSpin, phases, repertoire, variationName } from '../sim/bowling';
+import { bowlerTravel, isSpin, phases, repertoire, variationName } from '../sim/bowling';
 import { DT } from '../sim/env';
 import { Preset } from '../sim/field';
 import { aiPlan, aiPreset, chooseBowler, groundOf, Live, pitchNow, setupBall, startOver, tired, wantsDeclare } from '../sim/match';
@@ -19,7 +19,7 @@ import type { Signal } from '../art/poses';
 import type { View3 } from '../three/view';
 import { scene } from './scenery';
 import { Cut, cutTo, Dress, lit, Look3, Shot } from './views';
-import { airShot, clearSide, Director, FieldCam, Flight, isTrack, openShot, playShot, pushIn, replayCut, replayShot, runUpShot, speedAt, Take, TrackCam, fateOf, VIEWS, ViewId } from './film';
+import { airShot, clearSide, Director, FieldCam, Flight, isTrack, openShot, playShot, pushIn, replayCut, replayShot, speedAt, Take, TrackCam, fateOf, VIEWS, ViewId } from './film';
 import { deliveryShot } from '../three/shot';
 import * as Hud from './hud';
 import { AMBER, bar, CRIM, GOLD, GREEN, NAVY, RED, STEEL, TEAL } from './ui';
@@ -61,7 +61,7 @@ const last = (id: string) => playerById(id).name.split(' ').slice(1).join(' ');
 export class MatchScene extends Scene {
   padded = true;
   phase: 'pre' | 'run' | 'live' | 'beats' | 'wait' = 'wait'; sim!: BallSim; private setup!: BallSetup; tr = 0; private preT = 0; private acc = 0; private ei = 0; plan!: DeliveryPlan; preset: Preset = 'balanced';
-  private fc: Director | null = null; private fly = new Flight(); private fieldT = 0; private opened = -1; private openK = -1; private openT = 0; private runT = 0; private wkT = 0; private bars = 0; private fours = 0; private toast = { s: '', t: 0 }; private evq: { act: string; down: boolean; t: number }[] = []; private lastNow = 0; private rng: Rng; private beats: Beat[] = []; private beatT = 0;
+  private fc: Director | null = null; private fly = new Flight(); private fieldT = 0; private opened = -1; private openK = -1; private openT = 0; private wkT = 0; private bars = 0; private fours = 0; private toast = { s: '', t: 0 }; private evq: { act: string; down: boolean; t: number }[] = []; private lastNow = 0; private rng: Rng; private beats: Beat[] = []; private beatT = 0;
   cap: { v: 'B' | 'D'; s: string } | null = null; private capT = 0; private gun = 0; meterTap: number | null = null; private pads0: Pads = { A: '', B: '', C: '', run: '', back: '' }; lastReplay: { s: BallSetup; ins: SimInput[]; o: BallOutcome } | null = null;
   private excite = 0; private flash: { ms: number; grade: string; t: number } | null = null; private vi = 0; private aim = { x: 0.2, y: 6.6, over: true, set: '' }; private sayT = 0; netStat = { balls: 0, runs: 0, outs: 0 }; private stepFoot = 0; private wkRun: Record<string, number> = {}; private inited = false; auto: ((s: MatchScene) => void) | null = null;
   constructor(public L: Live, readonly o: MatchOpts) { super(); this.rng = new Rng((L.m.cfg.seed ^ 0x5bd1) + L.m.totalBalls, 31); }
@@ -119,7 +119,7 @@ export class MatchScene extends Scene {
       const key = b.id + st.bat; if (this.aim.set !== key) { const spin = isSpin(b.bowl); this.aim = { x: (spin ? 0.2 : 0.3) * st.bat, y: spin ? 4.4 : 6.8, over: true, set: key }; this.vi = 0; }
       this.plan = { variation: repertoire(b)[this.vi % repertoire(b).length], x: this.aim.x, y: this.aim.y, over: this.aim.over, meter: 0 };
     } else { this.plan = aiPlan(this.L, new Rng(m.cfg.seed, m.totalBalls, i.ballNo, 5)); this.preset = aiPreset(m); }
-    this.build(); this.openT = this.runT = this.wkT = 0; this.openK = this.film && !this.bowling && (i.balls % 6 === 0 || !i.bats[i.on[0]].b || this.human === null) ? m.totalBalls % 3 : -1; if (this.o.mode !== 'attract' && this.t > 4) { const c = m.cfg, left = i.target !== null && c.format === 'od' ? c.overs * 6 - i.balls : 999; setCrowd(1, this.o.nets ? 0 : Math.min(1, 0.25 + (left < 30 ? 0.45 : 0) + (i.wkts > 7 ? 0.15 : 0) + this.excite * 0.2)); if (i.over.at(-1) === '0' && this.rng.chance(0.4)) sfx('chat', 0.8, this.rng.next() - 0.5); }
+    this.build(); this.openT = this.wkT = 0; this.openK = this.film && !this.bowling && (i.balls % 6 === 0 || !i.bats[i.on[0]].b || this.human === null) ? m.totalBalls % 3 : -1; if (this.o.mode !== 'attract' && this.t > 4) { const c = m.cfg, left = i.target !== null && c.format === 'od' ? c.overs * 6 - i.balls : 999; setCrowd(1, this.o.nets ? 0 : Math.min(1, 0.25 + (left < 30 ? 0.45 : 0) + (i.wkts > 7 ? 0.15 : 0) + this.excite * 0.2)); if (i.over.at(-1) === '0' && this.rng.chance(0.4)) sfx('chat', 0.8, this.rng.next() - 0.5); }
     if (!i.over.length && !i.bats[i.on[0]].b && i.balls % 6 === 0 && this.t > 5 && this.o.mode !== 'nets' && !this.cap) this.talk('newBat', { b: last(i.on[0]) });
   }
   private build() { const s = setupBall(this.L, { plan: { ...this.plan }, preset: this.preset, autoRun: settings.autoRun }); if (this.human === null) { s.humanBat = s.humanBowl = false; } if (this.o.nets) s.maxDeep = 4; this.setup = s; this.sim = new BallSim(s); this.tr = -(isSpin(s.bowler.bowl) ? 2.15 : 2.35); }
@@ -154,7 +154,7 @@ export class MatchScene extends Scene {
         break;
       }
       case 'run': {
-        const b = this.setup.bowler, q = phases(b), t0 = this.tr; this.tr += dt * (this.bowling ? 0.85 : 0.95); this.openT += dt; this.runT += dt;
+        const b = this.setup.bowler, q = phases(b), t0 = this.tr; this.tr += dt * (this.bowling ? 0.85 : 0.95); this.openT += dt;
         for (const e of evs) if (e.down && e.act === 'A' && this.bowling && this.meterTap === null) { const at = t0 + ((e.t - settings.lag - prev) / 1000) * 0.85, [a, z] = this.sweet(); const d = at - q.ffc; if (d > -0.6) { this.meterTap = d < a ? Math.max(-1, (d - a) / 0.24) : d > z ? Math.min(1, (d - z) / 0.075) : 0; this.tapAt = d; sfx('tick'); } }
         const f = Math.floor(bowlerTravel(b, this.tr) / 1.7); if (f !== this.stepFoot && this.tr < q.jump) sfx('step', 0.9); this.stepFoot = f;
         if (this.tr >= 0) this.release(); break;
@@ -306,7 +306,6 @@ export class MatchScene extends Scene {
   private playCam(dt: number, wk: boolean): Shot {
     const s = this.sim; if (this.fc && (this.phase === 'live' || this.phase === 'beats')) return this.fc.shot; const base = playShot(this.viewId, s.hand); if (!this.film) return base;
     if (wk) { this.wkT += dt; return pushIn(base, s, this.wkT / 0.9); }
-    if (this.phase === 'run' && this.bowling) { const p = bowlerAt(this.setup.bowler, s.path.release.x, this.tr); return runUpShot(base, p.x, p.y, this.runT, this.tr); }
     if (this.openK >= 0 && (this.phase === 'pre' || this.phase === 'run')) { const t0 = isSpin(this.setup.bowler.bowl) ? -2.15 : -2.35; return openShot(this.openK, base, this.viewId, Math.max(this.openT / 1.9, (this.tr - t0) / 1.15)); }
     return base;
   }

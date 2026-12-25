@@ -1,6 +1,6 @@
 # Status: v2.4
 
-Version 2.4 adds film cameras (`src/game/film.ts`): four playing views, nine cameras that follow the ball, replays of two or three angles, three angles for every close-up, a way in for the first ball of an over, and a camera behind the bowler as he runs in. `tests/film.test.ts` plays 520 balls on 13 grounds and checks that the ball stays in the picture, no camera enters a man, and the result of each ball is the same with and without the cameras. The simulation is unchanged.
+Version 2.4 adds film cameras (`src/game/film.ts`): four playing views, nine cameras that follow the ball, replays of two or three angles, three angles for every close-up, and a way in for the first ball of an over. When you bowl, the picture holds still for the whole run-up. `tests/film.test.ts` plays 520 balls on 13 grounds and checks that the ball stays in the picture, no camera enters a man, and the result of each ball is the same with and without the cameras. The simulation is unchanged.
 
 Version 2.3 makes big-headed players the only look and lights them with real materials. New: contact-hardening shadows, floodlight mist, water with reflections and caustics at four grounds, a polished stage for the cup. `docs/graphics-methods.md` lists the twelve methods and what each costs. The simulation is unchanged.
 

@@ -50,8 +50,6 @@ export function openShot(kind: number, base: Shot, view: ViewId, k: number): Sho
   const from: Shot = view === 3 ? { ...base, x: base.x * 4, y: base.y - 7, z: 8.5, fov: 34 } : kind === 0 ? { ...base, tx: 0, ty: 1.3, tz: 1.35, fov: 3.9 } : kind === 1 ? { x: 3.4, y: 33, z: 1.25, tx: 0, ty: 10, tz: 1.3, fov: 24 } : { x: -7, y: 56, z: 19, tx: 0, ty: 8, tz: 0, fov: 23 };
   return blend(from, base, e);
 }
-/** Low behind the bowler as he runs in, back up before the ball leaves his hand. */
-export function runUpShot(base: Shot, bx: number, by: number, since: number, tr: number): Shot { const w = smooth(0, 0.6, since) * (1 - smooth(-0.95, -0.3, tr)); return w <= 0 ? base : blend(base, { x: bx + 1.5, y: by + 7, z: 2.3, tx: bx * 0.4, ty: by - 9, tz: 1.0, fov: 27 }, w); }
 /** The picture tightens on the man or the stumps when a wicket falls. */
 export function pushIn(base: Shot, sim: BallSim, k: number): Shot { const h = sim.holder >= 0 ? sim.fielders[sim.holder] : null, near = h && Math.hypot(h.x, h.y) < 26, bowled = sim.events.some(e => e.type === 'hitstumps' || e.type === 'stumps'), p: V3 = bowled || !near ? [0, 0.4, 0.75] : [h.x, h.y, 1.2]; return blend(base, { ...base, tx: p[0], ty: p[1], tz: p[2], fov: base.fov * 0.52 }, smooth(0, 1, k)); }
 
