@@ -17,6 +17,8 @@ import * as scenery from './game/scenery';
 import './style.css';
 
 const root = document.getElementById('game')!, load = document.getElementById('load')!, bar = load.querySelector('i')!, say = load.querySelector('p')!;
+// the physics must be the same in every browser, with or without a graphics card: the browser tests ask for it here
+Object.assign(window, { __physics: goldenHashes });
 async function boot() {
   audio.preload();
   let v3: View3; try { v3 = new View3(document.createElement('canvas')); } catch (e) { console.error(e); say.textContent = 'This game draws in 3D, and this browser has 3D graphics switched off. Turn on hardware acceleration, or try another browser.'; return; }
