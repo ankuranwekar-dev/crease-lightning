@@ -9,6 +9,7 @@
 - Poses are plain data in world metres (`src/art/poses.ts`), solved onto the skeleton in `src/three/skeleton.ts`. 3D objects live in a group turned so that simulation axes hold.
 - A new commentary line needs a recording: run `tools/audio/list.ts`, `speak.py`, then `pack.py`. A test fails if a line has no clip.
 - To look at the game without a screen: `node tools/stage/play.mjs steps.mjs outdir`.
+- The direction pad points at the picture as the player sees it, in every playing view: facing a right-hander, down is straight, down-left is cover, right is leg. Do not turn it round to the batter's own directions.
 - Batting technique is in `src/art/batting.ts`: read `docs/batting-technique.md` before changing it. The middle of the bat must meet the ball at contact, at the speed the simulation used (`tests/batting.test.ts`).
 - Cameras are in `src/game/film.ts`. A camera reads the simulation, holds the ball in the picture and steps over people; `tests/film.test.ts` checks this. When the player must judge a run, the high field camera stays on.
 - Graphics follow `docs/art-direction-brief.md`. Take the picture set before and after a change: `node tools/stage/play.mjs tools/stage/gallery.mjs outdir`.

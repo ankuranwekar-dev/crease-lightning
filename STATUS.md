@@ -1,6 +1,8 @@
-# Status: v2.5
+# Status: v2.5.1
 
-Version 2.5 rebuilds how the batter moves (`src/art/batting.ts`, `docs/batting-technique.md`) and turns the direction pad round to the batter's own directions. All 34 strokes have their own footwork, hips, shoulders, elbows, wrists and follow-through. `tests/batting.test.ts` checks them. The simulation is unchanged.
+Version 2.5.1: the direction pad points at the picture in every view. Facing a right-hander, down-left is cover and right is leg.
+
+Version 2.5 rebuilds how the batter moves (`src/art/batting.ts`, `docs/batting-technique.md`). All 34 strokes have their own footwork, hips, shoulders, elbows, wrists and follow-through. `tests/batting.test.ts` checks them. The simulation is unchanged.
 
 Version 2.4 adds film cameras (`src/game/film.ts`): four playing views, nine cameras that follow the ball, replays of two or three angles, three angles for every close-up, and a way in for the first ball of an over. When you bowl, the picture holds still for the whole run-up. `tests/film.test.ts` plays 520 balls on 13 grounds and checks that the ball stays in the picture, no camera enters a man, and the result of each ball is the same with and without the cameras. The simulation is unchanged.
 

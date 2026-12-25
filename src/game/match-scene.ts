@@ -29,9 +29,10 @@ interface Beat { cut?: Cut; view?: (v: View3) => Shot; d: number; draw: (fb: FB,
 export type Mode = 'quick' | 'test' | 'wc' | 'attract' | 'nets';
 export interface MatchOpts { mode: Mode; onEnd: (L: Live) => void; onQuit: () => void; resumed?: boolean; nets?: NetsCfg }
 export interface NetsCfg { role: 'bat' | 'bowl'; drill: 'free' | 'chase' | 'hunt' }
-/** The stroke for an 8-way press (1 = up, clockwise). `own`: the batter's own directions, as he stands facing the bowler:
- *  up is straight back past the bowler, right is his right. Otherwise the pad points at the picture seen from the bowler's end. */
-export function sectorOf(dir: number, hand: number, own: boolean): number { if (!dir) return 0; let d = own ? [0, 1, 8, 7, 6, 5, 4, 3, 2][dir] : [0, 5, 4, 3, 2, 1, 8, 7, 6][dir]; if (hand === -1 && d !== 1 && d !== 5) d = 10 - d; return d; }
+/** The stroke for an 8-way press (1 = up, clockwise). The pad points at the picture: the ball goes where the player presses.
+ *  Facing the batter, down is straight, and for a right-hander left is the off side (down-left = cover) and right is the leg side.
+ *  `behind`: the camera looks up the pitch from behind the batter, so up is straight and right is the off side. */
+export function sectorOf(dir: number, hand: number, behind: boolean): number { if (!dir) return 0; let d = behind ? [0, 1, 8, 7, 6, 5, 4, 3, 2][dir] : [0, 5, 4, 3, 2, 1, 8, 7, 6][dir]; if (hand === -1 && d !== 1 && d !== 5) d = 10 - d; return d; }
 const kn = (a: Act) => keyFor(a).replace(/^Key|^Digit/, '').toUpperCase();
 const AZ = [0, 0, -48, -88, -135, 180, 138, 90, 46];
 
@@ -72,7 +73,7 @@ export class MatchScene extends Scene {
   /** film cameras are on, and the player has not asked for a calm picture */ get film() { return settings.film && !settings.still; }
   get viewId(): ViewId { return this.human === null ? ([0, 3, 1, 2] as const)[this.m.totalBalls % 4] : this.bowling && settings.view === 3 ? 0 : settings.view; }
   /** which angle of a close-up comes next */ private angle(): number | undefined { return this.film ? this.cutN++ : undefined; } private cutN = 0;
-  /** the stroke for the direction held */ private sector() { const d = this.app.dir8(), h = this.sim.hand; return sectorOf(d, h, this.viewId === 3 || settings.upStraight); }
+  /** the stroke for the direction held */ private sector() { const d = this.app.dir8(), h = this.sim.hand; return sectorOf(d, h, this.viewId === 3); }
   changeView(d = 1) { const n = this.bowling ? 3 : 4; settings.view = ((((settings.view % n) + d + n) % n) as ViewId); saveSettings(); this.openK = -1; this.toast = { s: `CAMERA: ${VIEWS[settings.view]}`, t: this.t }; }
   get look(): Look3 { const c = this.m.cfg, g = groundOf(this.m); return { ground: g, pitchType: c.pitch ?? g.pitch, pitch: pitchNow(this.m), night: c.night, overcast: (c.weather ?? g.weather) === 'overcast', test: c.format === 'test', circle: c.format === 'od'}; }
   get dress(): Dress { const i = inn(this.m); return { bat: Hud.team(this.m, i.bat).kit, bowl: Hud.team(this.m, (1 - i.bat) as 0 | 1).kit, whites: this.m.cfg.format === 'test' }; }

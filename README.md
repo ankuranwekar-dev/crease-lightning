@@ -31,7 +31,20 @@ Settings has FILM CAMERAS and CAMERA MOVEMENT to turn the moves off. The cameras
 
 ## Aiming a shot
 
-The pad gives the batter's own directions, as he stands facing the bowler. Up is a straight drive back past the bowler. Right is his right: the off side for a right-hander, the leg side for a left-hander. Down is fine, behind him. A yellow arrow on the pitch shows the aim. Settings, SHOT DIRECTIONS, changes this to the directions seen on the screen.
+The pad points at the picture: press where you want the ball to go. You face the batter, so for a right-hander:
+
+| Press | Ball goes to |
+|---|---|
+| Down | straight, back past the bowler |
+| Down-left | cover |
+| Left | point |
+| Up-left | third man |
+| Up | fine, behind the batter |
+| Up-right | fine leg |
+| Right | square leg |
+| Down-right | mid-wicket |
+
+For a left-hander, left and right change places. In Batter's Eye you look up the pitch from behind him, so up is straight and right is the off side for a right-hander. A yellow arrow on the pitch shows the aim.
 
 ## The physics
 
