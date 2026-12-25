@@ -1,29 +1,38 @@
-# Status: v1.0
+# Status: v2.4
+
+Version 2.4 adds film cameras (`src/game/film.ts`): four playing views, nine cameras that follow the ball, replays of two or three angles, three angles for every close-up, a way in for the first ball of an over, and a camera behind the bowler as he runs in. `tests/film.test.ts` plays 520 balls on 13 grounds and checks that the ball stays in the picture, no camera enters a man, and the result of each ball is the same with and without the cameras. The simulation is unchanged.
+
+Version 2.3 makes big-headed players the only look and lights them with real materials. New: contact-hardening shadows, floodlight mist, water with reflections and caustics at four grounds, a polished stage for the cup. `docs/graphics-methods.md` lists the twelve methods and what each costs. The simulation is unchanged.
+
+Version 2.1 is a graphics release. The simulation is unchanged: every replay fingerprint is the same as in 2.0. New: camera focus, glow and grading; four floodlight shadows; three haircuts, beards, expressions and blinking; shirt sponsors, sweat and grass stains; real leaves and grass blades; dust; dressed grass banks; screen-shake and reduced-motion settings; glTF models. `docs/graphics-audit.md` lists each rule followed.
+
+Version 2 replaces the pixel-art picture and synthesized sound with 3D models, recorded-style sound and spoken commentary. The game rules, modes and saves are those of v1.
 
 Built: Quick Match, Test Match, World Cup, Nets, attract mode, settings, saves, offline play.
 
-Checked by machine: physics against published measurements, laws, whole matches, every mode in Chromium, touch input at two phone sizes, identical ball simulation in V8, SpiderMonkey and JavaScriptCore.
+Checked by machine: physics against published measurements, laws, whole matches, every pose in play (feet on the turf, hands on the bat, ball leaving the bowler's hand), every commentary line for every player, every mode in Chromium, touch input at two phone sizes.
 
-Not checked yet: play on a real phone, and how the timing feels to a person.
-
-Changed from the plan
-- There is no separate statistical simulator. "Play on" and the other World Cup matches run the full physics engine, which is fast enough (about 4 ms a ball).
-- Contact is computed from the bat and ball, not from odds of a hit, edge or miss.
-- Portrait works like a handheld console in place of a "rotate your phone" screen.
-- The lint rule for simulation maths is a unit test. There is no ESLint and no live tuning panel.
+Not checked yet: play on a real phone, how the timing feels to a person, how the sound is judged by ear.
 
 Calibration (computer v computer, First-Class)
 
 | | Result | Target |
 |---|---|---|
-| 50 overs, first innings | 261, spread 53 (60 matches) | about 250, spread 45 |
-| 20 overs, first innings | 145, spread 26 (60 matches) | about 155 |
-| Test, completed innings | 301 (16 matches) | about 310 |
-| Test dismissals | caught 60.5%, bowled 23.0%, lbw 12.9%, run out 2.6%, stumped 0.9% | caught 55-60%, bowled 15-20%, lbw 12-15%, run out 4-6%, stumped 2-3% |
-| 50-over dismissals | caught 71.8%, bowled 14.4%, lbw 5.4%, run out 5.7%, stumped 2.5% | same |
+| 50 overs, first innings | 274, spread 65 (40 matches) | about 265 |
+| 20 overs, first innings | 153, spread 32 (60 matches) | about 155 |
+| Test, completed innings | 310 (8 matches) | about 310 |
+| Test dismissals | caught 61%, bowled 18%, lbw 18%, run out 1%, stumped 1% | caught 55-60%, bowled 15-20%, lbw 12-15%, run out 4-6%, stumped 2-3% |
+| 50-over dismissals | caught 66%, bowled 14%, lbw 10%, run out 7%, stumped 3% | caught 60-65%, bowled 15-20%, lbw 10-13%, run out 6-9%, stumped 2-3% |
+
+Changed in v2
+- The batter's front leg goes to where he first judged the ball, not where his hands end up. Late movement now traps more batters lbw.
+- Every bowler has the odd ball that gets away, so wides happen at a real rate.
+- Clean lofted hits leave the bat at about 108 to 112 km/h.
+- At release the bowler's hand is within about 15 cm of the point where the ball starts its flight (it was 40 cm).
 
 Known limits
-- In limited-overs cricket, lbw is too rare and caught is too common.
-- Twenty-over totals are about 10 runs low.
+- Spinners bowl about 47% of limited-overs overs, which is more than in real cricket.
+- Run-outs are rare in Tests.
+- A night match draws about 1,040,000 triangles a frame, a third of them for shadows. "Picture quality: automatic" lowers the detail on a slow device.
 
-Next: multiplayer (plan section 9).
+Next: multiplayer.

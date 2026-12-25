@@ -80,7 +80,7 @@ export function playShot(c: BatCtx): BatResult | null {
 
   // --- where the bat goes -------------------------------------------------------------------------
   const corr = clamp(0.94 * smooth(0.12, 0.36, j.gap) + (spin ? 0.42 : 0.26) * sk * smooth(0.04, 0.2, j.gap), 0, 0.97);
-  const nz = lerp(0.036, 0.0095, sk) * (spin ? 0.58 : 0.78 + vmag / 110) * c.settled * (shot.soft ? 0.72 : 1) * (1 + shot.V * 0.009);
+  const nz = lerp(0.0385, 0.0106, sk) * (spin ? 0.58 : 0.78 + vmag / 110) * c.settled * (shot.soft ? 0.72 : 1) * (1 + shot.V * 0.009);
   const lateSwing = P.swing * hand * (0.2 - 0.13 * sk);
   let bx = tr.x * hand - (1 - corr) * j.sx - lateSwing + rng.gauss(0, nz);
   let bz = tr.z - (1 - corr) * j.sz + rng.gauss(0, nz * 0.9);
@@ -98,15 +98,17 @@ export function playShot(c: BatCtx): BatResult | null {
     bx += dsin(az0) * V * d * 0.2;
     bz += ((V * d) * (V * d)) * 0.2;
   } else bz += (shot.el > 10 ? 0.45 : 0.28) * V * d * 0.5;
-  const tol = shot.soft ? 0.11 : 0.046;
+  const tol = shot.soft ? 0.11 : 0.041;
   const grade: BatResult['grade'] = Math.abs(d) > tol ? 'miss' : Math.abs(d) < 0.0085 ? 'perfect' : Math.abs(d) < 0.019 ? 'good' : d > 0 ? 'early' : 'late';
 
   const dx = tr.x * hand - bx, dz = tr.z - bz;
   // --- pads ---------------------------------------------------------------------------------------
-  let padX = clamp(bx0 - 0.125, -0.42, 0.42), padY = shot.yc - 0.12;
+  // the front leg is planted on an earlier look at the ball than the hands, so late movement beats it more
+  const xl = tr.x * hand - (1 - corr * 0.5) * j.sx - lateSwing * 1.5 + (bx0 - (tr.x * hand - (1 - corr) * j.sx - lateSwing)) * 0.8;
+  let padX = clamp(xl - 0.112, -0.42, 0.42), padY = shot.yc - 0.12;
   if (shot.foot === 'k') padX = clamp(bx0 - 0.02, -0.4, 0.35);
   if (shot.foot === 'b' && shot.face === 'h') padX = clamp(bx0 - 0.4, -0.35, 0.12);
-  if (shot.foot === 'd') padX = clamp(bx0 - 0.16, -0.4, 0.4);
+  if (shot.foot === 'd') padX = clamp(xl - 0.15, -0.4, 0.4);
   const res: BatResult = { shot, t: tr.t, yc: shot.yc, kind: 'none', ball: null, delta: d, grade, bx, bz, dx, dz, padX, padY, az: 0, el: 0, speed: 0 };
   if (grade === 'miss') return res;
 
@@ -186,7 +188,7 @@ export function lbwCheck(P: Path, hand: number, xImp: number, yImp: number, offe
   const mx = STUMP_HW + BALL_R - Math.abs(x0), mz = STUMP_H + BALL_R - z0; // depth of overlap
   const m = Math.min(mx, mz);
   const hitting = m <= 0 ? 'MISSING' : m < BALL_R ? 'CLIPPING' : 'HITTING';
-  const doubt = BALL_R * 0.9 + 0.03 * smooth(1.6, 2.1, yImp) + noise;
+  const doubt = BALL_R * 0.75 + 0.03 * smooth(1.6, 2.1, yImp) + noise;
   const out = pitched !== 'OUTSIDE LEG' && (impact === 'IN LINE' || (impact === 'OUTSIDE OFF' && !offered)) && m > doubt;
   return { pitch: pitched, impact, hitting, out, x0, z0 };
 }

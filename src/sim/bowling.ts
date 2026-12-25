@@ -126,6 +126,7 @@ export function bowlDelivery(c: BowlCtx): Path {
   const sdLen = (spin ? lerp(0.62, 0.3, acc) : lerp(0.95, 0.42, acc)) * err;
   const sdLine = (spin ? lerp(0.16, 0.075, acc) : lerp(0.17, 0.08, acc)) * err;
   let tx = plan.x + rng.gauss(0, sdLine), ty = plan.y + rng.gauss(0, sdLen);
+  if (rng.chance((ball.white ? 0.05 : 0.012) * (1.5 - acc) * err)) tx += rng.range(0.42, 0.95) * (rng.chance(0.62) ? -1 : 1) * Math.sign(plan.x || 1); // the odd one gets away from every bowler
   if (m < -0.55) { const k = (-m - 0.55) / 0.45; tx += p.arm * k * rng.range(0.2, 1.0) * (rng.chance(0.65) ? 1 : -1); ty -= k * rng.range(0, 2.5); } // let go too early: full and wide
   if (m > 0.55) ty += ((m - 0.55) / 0.45) * rng.range(0.5, 2.8); // held on too long: dragged down
   const noball = m > 0.88 || rng.chance(spin ? 0.0006 : 0.0035);

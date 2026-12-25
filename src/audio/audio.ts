@@ -1,101 +1,88 @@
-// Everything you hear is synthesized live from note data and noise. No samples.
-type Osc = 'square' | 'sawtooth' | 'triangle' | 'sine';
-let ac: AudioContext | null = null, master: GainNode, music: GainNode, fx: GainNode, crowdG: GainNode, crowdF: BiquadFilterNode, noise: AudioBuffer, comp: DynamicsCompressorNode;
+// The sound desk. Recorded sounds arrive in bundles (public/snd): impacts as plain samples, the rest as MP3.
+//   master <- music | crowd | fx (bat, ball, players) | ui | voice.   Speech pushes music and crowd down while it lasts.
+type Bus = 'music' | 'crowd' | 'fx' | 'ui' | 'voice';
+interface Index { rate: number; pcm: Record<string, [number, number]>; fx: Record<string, [number, number]>; music: Record<string, number[]>; B: Record<string, [number, number, number]>; D: Record<string, [number, number, number]> }
+let ac: AudioContext | null = null, comp: DynamicsCompressorNode, idx: Index | null = null, meter: AnalyserNode; const bus = {} as Record<Bus, GainNode>, duckG = {} as Record<'music' | 'crowd', GainNode>;
 export const vol = { music: 0.6, fx: 0.9, crowd: 0.7 };
-let excite = 0, base = 0, wantCrowd = 0, track: string | null = null, nextT = 0, pos = 0, timer = 0;
+const base = './snd/', packs = new Map<string, Promise<ArrayBuffer>>(), bufs = new Map<string, AudioBuffer>(), pending = new Map<string, Promise<AudioBuffer | null>>();
+const pack = (n: string) => { let p = packs.get(n); if (!p) { p = fetch(`${base}${n}.${n === 'pcm' ? 'wav' : 'mp3'}`).then(r => { if (!r.ok) throw new Error(`${n} ${r.status}`); return r.arrayBuffer(); }); p.catch(() => packs.delete(n)); packs.set(n, p); } return p; };
+/** Starts the downloads. The game never waits for them: a sound that has not arrived is simply not heard. */
+export function preload() { void fetch(base + 'index.json').then(r => r.json()).then((j: Index) => { idx = j; void pack('pcm').then(() => pack('fx')).then(() => pack('music')).then(() => { if (ac) prime(); }).catch(() => { /* silent */ }); }).catch(() => { /* silent */ }); }
+export const loadVoices = () => { void pack('vb').then(() => pack('vd')).catch(() => { /* captions still work */ }); };
 export const audioReady = () => !!ac && ac.state === 'running';
 /** Must be called from a tap or key press: browsers keep sound locked until then. */
 export function unlock() {
   try {
     if (!ac) {
-      const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!A) return; ac = new A();
-      comp = ac.createDynamicsCompressor(); comp.connect(ac.destination); master = ac.createGain(); master.gain.value = 0.7; master.connect(comp);
-      music = ac.createGain(); music.connect(master); fx = ac.createGain(); fx.connect(master);
-      noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); let s = 1234567; for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1103515245) + 12345) | 0; d[i] = ((s >>> 8) & 0xffff) / 32768 - 1; }
-      // crowd bed: filtered noise with a slow wander, always running, volume follows the match
-      const n = ac.createBufferSource(); n.buffer = noise; n.loop = true; crowdF = ac.createBiquadFilter(); crowdF.type = 'bandpass'; crowdF.frequency.value = 520; crowdF.Q.value = 0.45; crowdG = ac.createGain(); crowdG.gain.value = 0; n.connect(crowdF); crowdF.connect(crowdG); crowdG.connect(master); n.start();
-      const n2 = ac.createBufferSource(); n2.buffer = noise; n2.loop = true; n2.playbackRate.value = 0.21; const f2 = ac.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 900; f2.Q.value = 1.2; const g2 = ac.createGain(); g2.gain.value = 0.5; n2.connect(f2); f2.connect(g2); g2.connect(crowdG); n2.start();
-      setVolumes(); timer = window.setInterval(tick, 60); void timer;
-      document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) void ac.suspend(); else void ac.resume(); });
+      const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!A) return; ac = new A({ latencyHint: 'interactive' });
+      comp = ac.createDynamicsCompressor(); comp.threshold.value = -9; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.18; const m = ac.createGain(); m.gain.value = 0.82; m.connect(comp); comp.connect(ac.destination); meter = ac.createAnalyser(); meter.fftSize = 2048; comp.connect(meter);
+      for (const b of ['music', 'crowd', 'fx', 'ui', 'voice'] as Bus[]) { const g = (bus[b] = ac.createGain()); if (b === 'music' || b === 'crowd') { const d = (duckG[b] = ac.createGain()); g.connect(d); d.connect(m); } else g.connect(m); }
+      setVolumes(); window.setInterval(tick, 80); prime(); document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) void ac.suspend(); else void ac.resume(); });
     }
     if (ac.state !== 'running') void ac.resume();
   } catch { /* no audio on this device */ }
 }
-export function setVolumes() { if (!ac) return; music.gain.value = vol.music * 0.5; fx.gain.value = vol.fx; }
-export function setCrowd(on: number, tension = 0) { wantCrowd = on; base = tension; }
-export function cheer(a: number) { excite = Math.max(excite, a); }
+const sq = (v: number) => v * v;
+export function setVolumes() { if (!ac) return; const t = ac.currentTime, s = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.03); s(bus.music, sq(vol.music) * 2.6); s(bus.crowd, sq(vol.crowd) * 1.7); s(bus.fx, sq(vol.fx) * 1.1); s(bus.ui, sq(vol.fx) * 1.0); s(bus.voice, sq(vol.fx) * 1.35); }
+/** current output level, 0..1, for the tests */
+export function level() { if (!ac) return 0; const a = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(a); return Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length); }
 
-function tone(f: number, t: number, d: number, type: Osc, g: number, out: GainNode = fx, slide = 0, att = 0.004) {
-  if (!ac) return; const o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * slide), t + d);
-  v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(g, t + att); v.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(v); v.connect(out); o.start(t); o.stop(t + d + 0.03);
+async function decode(key: string, file: string, at: number, n: number): Promise<AudioBuffer | null> { let p = pending.get(key); if (!p) { p = pack(file).then(b => ac!.decodeAudioData(b.slice(at, at + n))).then(a => { bufs.set(key, a); return a; }).catch(() => null).finally(() => pending.delete(key)); pending.set(key, p); } return p; }
+const NOW = ['bed0', 'bed1', 'six0', 'six1', 'wkt0', 'wkt1', 'four0', 'four1', 'ooh0', 'ooh1', 'groan0', 'howzat0', 'howzat1', 'gasp0', 'joy0', 'clap0', 'clap1', 'yes0', 'yes1', 'no0', 'no1', 'two0', 'catch0', 'field0', 'field3'];
+let primed = false;
+function prime() { // impacts are ready at once; the crowd is decoded a piece at a time
+  if (!ac || !idx || primed || !packs.has('pcm')) return; primed = true; const I = idx; void pack('pcm').then(async b => { for (const [k, [at, n]] of Object.entries(I.pcm)) { const q = ac!.createBuffer(1, n, I.rate), d = q.getChannelData(0), s = new Int16Array(b, at, n); for (let i = 0; i < n; i++) d[i] = s[i] / 32768; bufs.set(k, q); } for (const k of NOW) if (I.fx[k]) await decode(k, 'fx', ...I.fx[k]); }).catch(() => { primed = false; });
 }
-function burst(t: number, d: number, g: number, f: number, q = 1, type: BiquadFilterType = 'bandpass', out: GainNode = fx, att = 0.002) {
-  if (!ac) return; const n = ac.createBufferSource(), v = ac.createGain(), b = ac.createBiquadFilter(); n.buffer = noise; n.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(g, t + att); v.gain.exponentialRampToValueAtTime(0.0001, t + d); n.connect(b); b.connect(v); v.connect(out); n.start(t, (t * 7.3) % 1.7); n.stop(t + d + 0.03);
+const last: Record<string, number> = {};
+/** next variation of a sound, never the same one twice running */
+function variant(n: string): string | null { if (!idx) return null; if (idx.fx[n]) return n; const all = Object.keys(idx.pcm[n + '0'] || idx.pcm[n] ? idx.pcm : idx.fx).filter(k => k.replace(/\d+$/, '') === n); if (!all.length) return null; const ready = all.filter(k => bufs.has(k)), c = ready.length > 1 ? ready : all; let i = Math.floor(Math.random() * c.length); if (c.length > 1 && i === last[n]) i = (i + 1) % c.length; last[n] = i; return c[i]; }
+interface PlayOpt { gain?: number; rate?: number; pan?: number; at?: number; lp?: number }
+function play(n: string, to: Bus, o: PlayOpt = {}): AudioBufferSourceNode | null {
+  if (!ac || ac.state !== 'running' || !idx) return null; const k = variant(n); if (!k) return null; const b = bufs.get(k); if (!b) { const e = idx.fx[k]; if (e) void decode(k, 'fx', ...e); return null; }
+  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + (o.at ?? 0); s.buffer = b; s.playbackRate.value = (o.rate ?? 1) * (0.97 + Math.random() * 0.06); g.gain.value = (o.gain ?? 1) * (0.92 + Math.random() * 0.16); let q: AudioNode = s; if (o.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; q.connect(f); q = f; } if (o.pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-0.8, Math.min(0.8, o.pan)); q.connect(p); q = p; } q.connect(g); g.connect(bus[to]); s.start(t); log.push(k); if (log.length > 60) log.shift(); return s;
 }
-export type Sfx = 'bat' | 'batsoft' | 'edge' | 'miss' | 'bounce' | 'pad' | 'stumps' | 'catch' | 'throw' | 'gloves' | 'step' | 'roar' | 'groan' | 'appeal' | 'clap' | 'four' | 'six' | 'move' | 'ok' | 'back' | 'swish' | 'wipe' | 'tick' | 'bad' | 'coin' | 'siren' | 'gun';
-export function sfx(k: Sfx, a = 1) {
-  if (!ac || ac.state !== 'running') return; const t = ac.currentTime + 0.001;
+/** names of the last sounds played, for the tests */ export const log: string[] = [];
+
+export type Sfx = 'bat' | 'batsoft' | 'edge' | 'toe' | 'miss' | 'bounce' | 'pad' | 'stumps' | 'catch' | 'throw' | 'gloves' | 'step' | 'roar' | 'wicket' | 'groan' | 'ooh' | 'gasp' | 'appeal' | 'joy' | 'clap' | 'ovation' | 'four' | 'six' | 'yes' | 'no' | 'two' | 'mine' | 'chat' | 'over' | 'noball' | 'wide' | 'play' | 'rope' | 'drum' | 'move' | 'ok' | 'back' | 'swish' | 'wipe' | 'tick' | 'bad' | 'coin' | 'gun';
+/** a = strength 0..1, pan = -1 left .. 1 right */
+export function sfx(k: Sfx, a = 1, pan = 0) {
   switch (k) {
-    case 'bat': burst(t, 0.05, 1.0 * a, 1900, 1.2); tone(410, t, 0.07, 'triangle', 0.9 * a, fx, 0.55); tone(1180, t, 0.03, 'square', 0.25 * a); break; // willow: a short crack with body
-    case 'batsoft': burst(t, 0.035, 0.45 * a, 900, 1); tone(260, t, 0.06, 'triangle', 0.5 * a, fx, 0.6); break;
-    case 'edge': burst(t, 0.025, 0.6 * a, 3200, 2.5); tone(900, t, 0.025, 'triangle', 0.35 * a); break;
-    case 'miss': case 'swish': burst(t, 0.16, 0.22 * a, 1500, 0.9, 'bandpass', fx, 0.06); break;
-    case 'bounce': burst(t, 0.05, 0.4 * a, 320, 0.8, 'lowpass'); tone(130, t, 0.07, 'sine', 0.5 * a, fx, 0.5); break;
-    case 'pad': burst(t, 0.07, 0.7 * a, 420, 0.8, 'lowpass'); tone(110, t, 0.09, 'sine', 0.6 * a, fx, 0.6); break;
-    case 'stumps': [0, 0.03, 0.075, 0.13].forEach((d, i) => { tone(1250 - i * 170, t + d, 0.07, 'triangle', 0.5); burst(t + d, 0.03, 0.55, 2400, 3); }); tone(190, t, 0.12, 'triangle', 0.7, fx, 0.5); break;
-    case 'catch': case 'gloves': burst(t, 0.045, 0.6 * a, 700, 0.8, 'lowpass'); tone(170, t, 0.06, 'sine', 0.6 * a, fx, 0.6); break;
-    case 'throw': burst(t, 0.12, 0.2, 1100, 0.8, 'bandpass', fx, 0.04); break;
-    case 'step': burst(t, 0.035, 0.1 * a, 240, 0.7, 'lowpass'); break;
-    case 'roar': cheer(1.0 * a); [0, 0.05, 0.12].forEach(d => burst(t + d, 1.7, 0.3 * a, 700 + d * 3000, 0.5, 'bandpass', fx, 0.25)); break;
-    case 'groan': [0, 0.06].forEach(d => { burst(t + d, 0.9, 0.22 * a, 380, 0.9, 'bandpass', fx, 0.18); }); tone(170, t, 0.8, 'sawtooth', 0.02, fx, 0.7, 0.2); break;
-    case 'appeal': [0, 0.03, 0.05, 0.09].forEach((d, i) => { tone(220 + i * 47, t + d, 0.75, 'sawtooth', 0.09, fx, 1.45, 0.08); }); burst(t, 0.8, 0.28, 950, 1.1, 'bandpass', fx, 0.12); cheer(0.7); break;
-    case 'clap': for (let i = 0; i < 26; i++) burst(t + i * 0.045 + ((i * 37) % 11) * 0.003, 0.03, 0.09 * a, 1500 + ((i * 53) % 9) * 130, 1.6); break;
-    case 'four': [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.07, 0.16, 'square', 0.13)); break;
-    case 'six': [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => { tone(f, t + i * 0.065, 0.2, 'square', 0.14); tone(f / 2, t + i * 0.065, 0.2, 'sawtooth', 0.07); }); break;
-    case 'move': tone(620, t, 0.04, 'square', 0.1); break; case 'ok': tone(660, t, 0.05, 'square', 0.12); tone(990, t + 0.05, 0.09, 'square', 0.12); break; case 'back': tone(520, t, 0.05, 'square', 0.1); tone(350, t + 0.05, 0.08, 'square', 0.1); break;
-    case 'wipe': burst(t, 0.32, 0.25, 1800, 0.7, 'bandpass', fx, 0.14); tone(280, t, 0.3, 'sawtooth', 0.05, fx, 3); break;
-    case 'tick': tone(1400, t, 0.03, 'square', 0.16); break; case 'bad': tone(170, t, 0.18, 'square', 0.12, fx, 0.7); break; case 'coin': tone(2100, t, 0.5, 'sine', 0.2); tone(3170, t, 0.35, 'sine', 0.12); break;
-    case 'siren': tone(740, t, 0.35, 'square', 0.12); tone(560, t + 0.35, 0.4, 'square', 0.12); break; case 'gun': tone(1760, t, 0.05, 'square', 0.07); tone(2350, t + 0.05, 0.06, 'square', 0.07); break;
+    case 'bat': play('bat', 'fx', { gain: 0.35 + 0.75 * a, pan, rate: 0.95 + 0.07 * a, lp: a > 0.6 ? undefined : 2500 + 5000 * a }); break; case 'batsoft': play('soft', 'fx', { gain: 0.5 + 0.5 * a, pan }); break; case 'toe': play('toe', 'fx', { gain: a, pan }); break; case 'edge': play('edge', 'fx', { gain: 0.9 * a, pan }); break;
+    case 'miss': case 'swish': play('swish', 'fx', { gain: a, pan }); break; case 'throw': play('swish', 'fx', { gain: 0.8, rate: 0.8, pan }); break; case 'bounce': play('bounce', 'fx', { gain: 0.9 * a, pan }); break; case 'pad': play('pad', 'fx', { gain: a, pan }); break; case 'stumps': play('stumps', 'fx', { gain: a, pan }); break;
+    case 'catch': case 'gloves': play('glove', 'fx', { gain: a, pan }); break; case 'step': play('step', 'fx', { gain: a, pan }); break; case 'rope': play('rope', 'fx', { gain: a, pan }); break;
+    case 'appeal': play('howzat', 'fx', { gain: a }); play('gasp', 'crowd', { gain: 0.8, at: 0.12 }); excite = Math.max(excite, 0.6); break; case 'joy': play('joy', 'fx', { gain: a }); break;
+    case 'roar': case 'six': play('six', 'crowd', { gain: a }); excite = 1; break; case 'wicket': play('wkt', 'crowd', { gain: a }); excite = 1; break; case 'four': play('four', 'crowd', { gain: a }); excite = Math.max(excite, 0.8); break;
+    case 'groan': case 'ooh': case 'gasp': case 'clap': case 'ovation': play(k, 'crowd', { gain: a }); break; case 'drum': play('drum', 'crowd', { gain: a }); break;
+    case 'yes': case 'no': case 'two': play(k, 'fx', { gain: a, pan }); break; case 'mine': play('catch', 'fx', { gain: a, pan }); break; case 'chat': play('field', 'fx', { gain: a, pan }); break; case 'over': play('over', 'fx', { gain: a }); break; case 'noball': play('ump0', 'fx', { gain: a }); break; case 'wide': play('ump1', 'fx', { gain: a }); break; case 'play': play('ump2', 'fx', { gain: a }); break;
+    default: play(k, 'ui', { gain: a });
   }
 }
 
-// --- music ------------------------------------------------------------------------------------------
-// Patterns: note names with lengths in 16ths, '-' = rest. All written for this game.
-interface Track { bpm: number; loop: boolean; lead: string; bass: string; pad: string; drums: string; arp?: string; type?: Osc }
-const N: Record<string, number> = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
-const TR: Record<string, Track> = {
-  title: { bpm: 132, loop: true, type: 'square', lead: 'E5.3 E5.1 G5.2 B5.4 A5.2 G5.2 F#5.2 | D5.3 D5.1 F#5.2 A5.4 G5.2 F#5.2 E5.2 | C5.3 E5.1 G5.2 C6.4 B5.2 A5.2 G5.2 | F#5.4 D5.2 F#5.2 B5.6 -.2 | E5.2 G5.2 B5.2 E6.4 D6.2 B5.2 G5.2 | A5.3 B5.1 A5.2 F#5.4 D5.2 F#5.2 A5.2 | G5.4 E5.2 G5.2 C6.4 B5.2 A5.2 | B5.6 A5.2 B5.4 -.4',
-    bass: 'E2.2 E2.2 E3.2 E2.2 E2.2 E2.2 D3.2 E3.2 | D2.2 D2.2 D3.2 D2.2 D2.2 D2.2 C3.2 D3.2 | C2.2 C2.2 C3.2 C2.2 C2.2 C2.2 B2.2 C3.2 | B1.2 B1.2 B2.2 B1.2 B1.2 B2.2 F#2.2 B2.2 | E2.2 E2.2 E3.2 E2.2 E2.2 E2.2 D3.2 E3.2 | D2.2 D2.2 D3.2 D2.2 D2.2 D2.2 C3.2 D3.2 | C2.2 C2.2 C3.2 C2.2 A1.2 A1.2 A2.2 A1.2 | B1.2 B1.2 B2.2 B1.2 B1.2 D#2.2 F#2.2 B2.2',
-    pad: 'E3+G3+B3.16 | D3+F#3+A3.16 | C3+E3+G3.16 | B2+D#3+F#3.16 | E3+G3+B3.16 | D3+F#3+A3.16 | C3+E3+G3.8 A2+C3+E3.8 | B2+D#3+F#3.16', drums: 'k.h.s.hkk.h.s.hh' },
-  menu: { bpm: 104, loop: true, type: 'triangle', lead: 'G4.2 B4.2 D5.4 -.2 C5.2 B4.4 | A4.2 C5.2 E5.4 -.2 D5.2 C5.4 | B4.2 D5.2 G5.4 F#5.2 E5.2 D5.4 | C5.4 A4.4 D5.6 -.2', bass: 'G2.3 G2.1 D3.4 G2.3 B2.1 D3.4 | A2.3 A2.1 E3.4 A2.3 C3.1 E3.4 | E2.3 E2.1 B2.4 E2.3 G2.1 B2.4 | C2.4 E2.4 D2.4 F#2.4', pad: 'G3+B3+D4.16 | A3+C4+E4.16 | E3+G3+B3.16 | C3+E3+G3.8 D3+F#3+A3.8', drums: 'k..hs..hk.khs..h' },
-  prematch: { bpm: 126, loop: false, type: 'sawtooth', lead: 'D5.2 D5.1 D5.1 A5.4 G5.2 F5.2 E5.4 | F5.2 F5.1 F5.1 C6.4 A#5.2 A5.2 G5.4 | A5.12 -.4', bass: 'D2.2 D2.2 D2.2 D2.2 C2.2 C2.2 C2.2 C2.2 | A#1.2 A#1.2 A#1.2 A#1.2 C2.2 C2.2 C2.2 C2.2 | D2.12 -.4', pad: 'D3+F3+A3.8 C3+E3+G3.8 | A#2+D3+F3.8 C3+E3+G3.8 | D3+F#3+A3.16', drums: 'k.k.s.k.k.k.s.ss' },
-  innings: { bpm: 96, loop: true, type: 'triangle', lead: 'E5.6 D5.2 C5.4 A4.4 | D5.6 C5.2 B4.4 G4.4 | C5.4 D5.4 E5.4 G5.4 | F5.6 E5.2 D5.8', bass: 'A2.4 E2.4 A2.4 E2.4 | G2.4 D2.4 G2.4 D2.4 | C2.4 G2.4 C3.4 G2.4 | D2.4 A2.4 G2.4 G2.4', pad: 'A3+C4+E4.16 | G3+B3+D4.16 | C3+E3+G3.16 | D3+F3+A3.8 G3+B3+D4.8', drums: 'k...s...k.k.s...' },
-  worldcup: { bpm: 118, loop: true, type: 'sawtooth', lead: 'C5.4 G5.6 F5.2 E5.2 D5.2 | E5.4 C5.4 G4.8 | A4.4 E5.6 D5.2 C5.2 B4.2 | D5.8 G5.8 | C5.4 G5.6 A5.2 G5.2 F5.2 | E5.4 G5.4 C6.8 | A5.4 F5.4 D5.4 B4.4 | C5.12 -.4', bass: 'C2.4 C2.2 C2.2 G2.4 E2.4 | C2.4 C2.2 C2.2 G2.4 G2.4 | A1.4 A1.2 A1.2 E2.4 C2.4 | G1.4 G1.2 G1.2 D2.4 B1.4 | C2.4 C2.2 C2.2 G2.4 E2.4 | A1.4 A1.2 A1.2 E2.4 E2.4 | F1.4 F1.4 G1.4 G1.4 | C2.8 G1.4 C2.4', pad: 'C3+E3+G3.16 | C3+E3+G3.16 | A2+C3+E3.16 | G2+B2+D3.16 | C3+E3+G3.16 | A2+C3+E3.16 | F2+A2+C3.8 G2+B2+D3.8 | C3+E3+G3.16', drums: 'k.h.s.h.k.k.s.hs' },
-  win: { bpm: 140, loop: false, type: 'square', lead: 'G4.2 C5.2 E5.2 G5.6 E5.2 G5.2 | A5.4 F5.2 A5.2 C6.8 | B5.4 G5.4 C6.8', bass: 'C2.4 C2.4 G2.4 G2.4 | F2.4 F2.4 A2.4 F2.4 | G2.8 C2.8', pad: 'C3+E3+G3.16 | F3+A3+C4.16 | G3+B3+D4.8 C3+E3+G3.8', drums: 'k.s.k.s.k.s.kkss' },
-  loss: { bpm: 84, loop: false, type: 'triangle', lead: 'E5.4 D5.4 C5.4 B4.4 | A4.6 G4.2 A4.8', bass: 'A2.8 E2.8 | F2.8 A1.8', pad: 'A3+C4+E4.16 | F3+A3+C4.8 A2+C3+E3.8', drums: 'k.......s.......' },
-  trophy: { bpm: 112, loop: true, type: 'sawtooth', lead: 'C5.2 C5.1 C5.1 C5.2 E5.2 G5.6 E5.2 | F5.2 F5.1 F5.1 F5.2 A5.2 C6.8 | B5.4 A5.2 G5.2 E5.4 G5.4 | A5.4 B5.4 C6.8', bass: 'C2.4 G2.4 C2.4 G2.4 | F2.4 C3.4 F2.4 C3.4 | G2.4 D2.4 C2.4 E2.4 | F2.4 G2.4 C2.8', pad: 'C4+E4+G4.16 | F3+A3+C4.16 | G3+B3+D4.8 C3+E3+G3.8 | F3+A3+C4.4 G3+B3+D4.4 C4+E4+G4.8', drums: 'k.kks.k.k.kks.ss' },
-};
-export const TRACKS = Object.keys(TR);
-interface Ev { s: number; l: number; f: number[] }
-const freq = (n: string) => { const m = /^([A-G]#?)(\d)$/.exec(n)!; return 440 * 2 ** ((N[m[1]] + (+m[2] + 1) * 12 - 69) / 12); };
-const parse = (p: string): { ev: Ev[]; len: number } => { let s = 0; const ev: Ev[] = []; for (const q of p.replace(/\|/g, ' ').trim().split(/\s+/)) { const [a, b] = q.split('.'), l = +b; if (a !== '-') ev.push({ s, l, f: a.split('+').map(freq) }); s += l; } return { ev, len: s }; };
-const parsed = new Map<string, { lead: Ev[]; bass: Ev[]; pad: Ev[]; len: number }>();
-export function trackInfo(k: string) { let p = parsed.get(k); if (!p) { const t = TR[k], a = parse(t.lead), b = parse(t.bass), c = parse(t.pad); if (a.len !== b.len || b.len !== c.len) throw new Error(`track ${k}: ${a.len}/${b.len}/${c.len}`); p = { lead: a.ev, bass: b.ev, pad: c.ev, len: a.len }; parsed.set(k, p); } return p; }
-export function playMusic(k: string | null) { if (track === k) return; track = k; pos = 0; nextT = 0; }
+// --- the crowd's murmur: two beds, crossed over by how tense it is ----------------------------------------------
+let excite = 0, tense = 0, wantCrowd = 0; const beds: { s: AudioBufferSourceNode; g: GainNode }[] = [];
+export function setCrowd(on: number, tension = 0) { wantCrowd = on; tense = tension; }
+export function cheer(a: number) { excite = Math.max(excite, a); }
+function loop(b: AudioBuffer, from: number, to: number, out: AudioNode) { const s = ac!.createBufferSource(), g = ac!.createGain(); s.buffer = b; s.loop = true; s.loopStart = from; s.loopEnd = to; g.gain.value = 0; s.connect(g); g.connect(out); s.start(0, from); return { s, g }; }
+// --- music ------------------------------------------------------------------------------------------------------------
+let track: string | null = null, cur: { s: AudioBufferSourceNode; g: GainNode; k: string } | null = null;
+export const TRACKS = ['title', 'menu', 'prematch', 'innings', 'worldcup', 'win', 'loss', 'trophy'];
+export function playMusic(k: string | null) { if (track === k) return; track = k; }
 export const nowPlaying = () => track;
 function tick() {
-  if (!ac || ac.state !== 'running') return; const now = ac.currentTime;
-  excite *= 0.965; const g = wantCrowd * vol.crowd * (0.05 + 0.06 * base + 0.42 * excite) * (1 + 0.12 * Math.sin(now * 0.7) + 0.08 * Math.sin(now * 1.9)); crowdG.gain.setTargetAtTime(g, now, 0.12); crowdF.frequency.setTargetAtTime(480 + 520 * excite + 90 * Math.sin(now * 0.4), now, 0.2);
-  if (!track) return; const T = TR[track], P = trackInfo(track), st = 60 / T.bpm / 4; if (nextT < now) nextT = now + 0.05;
-  while (nextT < now + 0.25) {
-    if (pos >= P.len) { if (!T.loop) { track = null; return; } pos = 0; }
-    const t = nextT, s = pos;
-    for (const e of P.lead) if (e.s === s) for (const f of e.f) { tone(f, t, e.l * st * 0.92, T.type ?? 'square', 0.085, music, 0, 0.008); tone(f * 1.004, t + 0.012, e.l * st * 0.85, 'square', 0.035, music); tone(f, t + st * 3, e.l * st * 0.6, 'triangle', 0.025, music); }
-    for (const e of P.bass) if (e.s === s) for (const f of e.f) { tone(f, t, e.l * st * 0.9, 'sawtooth', 0.12, music); tone(f, t, e.l * st * 0.9, 'triangle', 0.17, music); }
-    for (const e of P.pad) if (e.s === s) for (const f of e.f) tone(f, t, e.l * st, 'triangle', 0.045, music, 0, 0.06);
-    const d = T.drums[s % T.drums.length]; if (d === 'k') { tone(150, t, 0.13, 'sine', 0.5, music, 0.3); } else if (d === 's') { burst(t, 0.12, 0.25, 1800, 0.6, 'highpass', music); tone(190, t, 0.07, 'triangle', 0.18, music, 0.6); } else if (d === 'h') burst(t, 0.03, 0.1, 7000, 0.8, 'highpass', music);
-    pos++; nextT += st;
-  }
+  if (!ac || !idx || ac.state !== 'running') return; const now = ac.currentTime; if (!primed) prime(); excite *= 0.955;
+  if (beds.length < 2 && bufs.has('bed0') && bufs.has('bed1')) for (const k of ['bed0', 'bed1']) { const b = bufs.get(k)!; beds.push(loop(b, 0.25, b.duration - 0.3 > 1 ? Math.round((k === 'bed0' ? 22 : 16) * 1e4) / 1e4 + 0.25 : b.duration, bus.crowd)); }
+  if (beds.length === 2) { const x = Math.min(1, tense * 0.6 + excite * 0.9), sw = 1 + 0.1 * Math.sin(now * 0.31) + 0.07 * Math.sin(now * 0.83 + 2); beds[0].g.gain.setTargetAtTime(wantCrowd * (1 - x * 0.6) * 0.85 * sw, now, 0.35); beds[1].g.gain.setTargetAtTime(wantCrowd * x * 0.95 * sw, now, excite > 0.5 ? 0.15 : 0.6); }
+  if ((cur?.k ?? null) !== track) { if (cur) { const c = cur; c.g.gain.setTargetAtTime(0, now, 0.12); setTimeout(() => { try { c.s.stop(); c.s.disconnect(); } catch { /* finished */ } }, 700); cur = null; } if (track) { const k = track, m = idx.music[k], b = bufs.get('m:' + k); if (b) { const [, , a, z] = m; let o: { s: AudioBufferSourceNode; g: GainNode }; if (z) o = loop(b, a, z, bus.music); else { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.connect(g); g.connect(bus.music); s.start(); s.onended = () => { if (cur?.s === s) { cur = null; track = null; } }; o = { s, g }; } o.g.gain.cancelScheduledValues(now); o.g.gain.setValueAtTime(1, now); cur = { ...o, k }; } else if (m && packs.has('music')) void decode('m:' + k, 'music', m[0], m[1]).then(() => { for (const q of [...bufs.keys()]) if (q.startsWith('m:') && q !== 'm:' + track && q !== 'm:menu') bufs.delete(q); }); } }
 }
-/** Optional: the browser's own voice reads the captions. */
-export function speak(s: string, who: 'B' | 'D') { try { if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(s.toLowerCase()); u.rate = who === 'D' ? 1.2 : 0.95; u.pitch = who === 'D' ? 1.25 : 0.75; u.volume = vol.fx; speechSynthesis.speak(u); } catch { /* unsupported */ } }
+// --- commentary ---------------------------------------------------------------------------------------------------------
+const fnv = (s: string) => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) h = Math.imul(h ^ b, 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+export const hasClip = (v: 'B' | 'D', s: string) => !idx || !!idx[v][fnv(s)];
+let talk = 0, said: AudioBufferSourceNode[] = [];
+export const hush = () => { talk++; for (const s of said) try { s.stop(); } catch { /* finished */ } said = []; unduck(); };
+function unduck() { if (!ac || !duckG.music) return; for (const g of Object.values(duckG)) g.gain.setTargetAtTime(1, ac.currentTime, 0.4); }
+/** Says a line made of recorded pieces. Returns how long it will take, or 0 when it cannot be spoken. */
+export function speak(v: 'B' | 'D', clips: string[]): number {
+  if (!ac || ac.state !== 'running' || !idx || !packs.has('vb')) return 0; const I = idx, f = v === 'B' ? 'vb' : 'vd', e = clips.map(c => I[v][fnv(c)]); if (e.some(x => !x)) return 0; hush(); const id = talk, a = ac;
+  void Promise.all(e.map(x => pack(f).then(b => a.decodeAudioData(b.slice(x[0], x[0] + x[1]))))).then(B => { if (id !== talk) return; let t = a.currentTime + 0.04; for (const g of [duckG.music, duckG.crowd]) g.gain.setTargetAtTime(g === duckG.crowd ? 0.5 : 0.35, t, 0.07); B.forEach((b, i) => { const s = a.createBufferSource(); s.buffer = b; s.connect(bus.voice); s.start(t); t += b.duration + (i < B.length - 1 ? 0.03 : 0); said.push(s); if (i === B.length - 1) s.onended = () => { if (id === talk) unduck(); }; }); log.push('say:' + v + ':' + clips.join('|')); if (log.length > 60) log.shift(); }).catch(() => { /* the caption is there */ });
+  return e.reduce((s, x) => s + x[2], 0) + 0.1;
+}

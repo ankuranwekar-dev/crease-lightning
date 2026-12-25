@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "docs/art-direction-brief.md",
+  "generated_content": "Speech is made with an AI voice model before release. All other assets are modelled, baked, drawn or computed by the scripts named here, which were written with an AI coding assistant. Nothing is generated while the game runs.",
+  "assets": [
+    {
+      "id": "cricketer",
+      "role": "clothes, hands and gear of every player and umpire; heads are built in src/three/heads.ts",
+      "path": "public/3d/figure.json (art/figure.glb)",
+      "status": "approved",
+      "technical": {
+        "format": "glTF 2.0",
+        "lods": 3,
+        "triangles": [
+          28300,
+          12410,
+          5829
+        ],
+        "anchor": "between the feet, metres"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "authored on a CC0 base",
+        "url_or_tool": "Blender 5.3 + MakeHuman/MPFB 2 core assets",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "CC0 base; own clothing",
+        "attribution": "",
+        "prompt_or_source_record": "tools/blender/{cloth,parts,faces,bake,web}.py; src/three/heads.ts"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "figure-mask",
+      "role": "baked shade and colour areas",
+      "path": "public/3d/figure-mask.webp",
+      "status": "approved",
+      "technical": {
+        "dimensions": "2048x2048",
+        "alpha": false,
+        "colour_space": "data"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "baked",
+        "url_or_tool": "Blender Cycles",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Project licence",
+        "attribution": "",
+        "prompt_or_source_record": "tools/blender/bake.py"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "figure-normal",
+      "role": "baked folds and stitching",
+      "path": "public/3d/figure-normal.webp",
+      "status": "approved",
+      "technical": {
+        "dimensions": "2048x2048",
+        "alpha": false,
+        "colour_space": "data"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "baked",
+        "url_or_tool": "Blender Cycles",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Project licence",
+        "attribution": "",
+        "prompt_or_source_record": "tools/blender/bake.py"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "crowd",
+      "role": "32 spectators, seated and cheering",
+      "path": "public/3d/crowd.webp",
+      "status": "approved",
+      "technical": {
+        "dimensions": "1536x384",
+        "alpha": true,
+        "frames": 32,
+        "colour_space": "sRGB"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "rendered from the cricketer",
+        "url_or_tool": "tools/stage/figure.ts",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Project licence",
+        "attribution": "",
+        "prompt_or_source_record": "tools/stage/figure.ts"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "ground-kit",
+      "role": "bat, ball, stumps, stands, towers, landmarks, trunks",
+      "path": "public/3d/world.json (art/world.glb)",
+      "status": "approved",
+      "technical": {
+        "format": "glTF 2.0",
+        "parts": 30,
+        "anchor": "metres, z = ground"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "authored by script",
+        "url_or_tool": "Blender 5.3",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Project licence",
+        "attribution": "",
+        "prompt_or_source_record": "tools/blender/world.py"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "leaves-grass-turf-sky-dust",
+      "role": "foliage, blades, turf, pitch, sky, dust, confetti; knit, clay and ripple maps (src/three/surfaces.ts)",
+      "path": "src/three/{trees,grass,world,dust}.ts",
+      "status": "approved",
+      "technical": {
+        "format": "code"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "procedural",
+        "url_or_tool": "TypeScript and GLSL",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Project licence",
+        "attribution": "",
+        "prompt_or_source_record": "source files"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "ads",
+      "role": "invented sponsors",
+      "path": "src/three/world.ts, src/three/figure.ts",
+      "status": "approved",
+      "technical": {
+        "format": "canvas text"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "authored in code",
+        "url_or_tool": "Barlow Condensed",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Project licence; font SIL OFL 1.1",
+        "attribution": "Barlow Condensed",
+        "prompt_or_source_record": "source files"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    },
+    {
+      "id": "commentary",
+      "role": "spoken lines and calls",
+      "path": "public/snd/*",
+      "status": "approved",
+      "technical": {
+        "format": "mp3, wav"
+      },
+      "visual_locks": [
+        "palette",
+        "scale",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Kokoro-82M speech model",
+        "creator": "Crease Lightning project",
+        "created_at": "2026-12-25",
+        "license": "Apache 2.0 (model)",
+        "attribution": "",
+        "prompt_or_source_record": "tools/audio, src/data/commentary.ts"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Claude, in-game and native-scale review 2026-12-25"
+      }
+    }
+  ]
+}

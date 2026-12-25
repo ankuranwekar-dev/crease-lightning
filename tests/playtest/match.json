@@ -1,0 +1,10 @@
+{ "viewport": [1280, 720], "steps": [
+  {"visible": "#gl"}, {"expectState": {"screen": "TitleScene"}}, {"capture": "title"},
+  {"press": "Enter"}, {"expectState": {"screen": "MainMenu"}}, {"capture": "menu"},
+  {"press": "Enter"}, {"expectState": {"screen": "TeamScene"}}, {"press": "ArrowRight"}, {"press": "ArrowDown"}, {"capture": "team"},
+  {"press": "KeyX"}, {"expectState": {"screen": "MainMenu"}},
+  {"press": "ArrowDown"}, {"press": "ArrowDown"}, {"press": "ArrowDown"}, {"press": "Enter"}, {"expectState": {"screen": "NetsScene"}}, {"capture": "nets"},
+  {"press": "Enter"}, {"expectState": {"screen": "MatchScene", "phase": "live"}}, {"press": "KeyZ"}, {"capture": "stroke"},
+  {"expectState": {"phase": "beats"}}, {"capture": "after"}, {"expectState": {"phase": "live"}}, {"press": "KeyX"},
+  {"press": "Escape"}, {"expectState": {"screen": "PauseScene"}}, {"capture": "pause"}, {"press": "Escape"}, {"expectState": {"screen": "MatchScene"}},
+  {"reload": true}, {"expectState": {"screen": "TitleScene"}}, {"capture": "again"} ] }

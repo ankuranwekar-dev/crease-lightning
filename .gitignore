@@ -2,3 +2,5 @@ node_modules
 dist
 .shots
 dist-single
+.build3d
+*.whl

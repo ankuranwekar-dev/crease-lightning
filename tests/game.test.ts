@@ -3,16 +3,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { Rng } from '../src/core/rng';
 import { TEAMS } from '../src/data/teams';
 import { GROUNDS } from '../src/data/grounds';
-import { lineCount, LINE_KEYS } from '../src/data/commentary';
-import { TRACKS, trackInfo } from '../src/audio/audio';
+import { ALL_LINES, lineCount, LINE_KEYS } from '../src/data/commentary';
+import { TRACKS } from '../src/audio/audio';
+import { fill } from '../src/audio/script';
 import { BallSim } from '../src/sim/ball';
 import { aiPlan, autoStep, createMatch, setupBall } from '../src/sim/match';
 import { applyMut, inn } from '../src/sim/rules';
 import { repertoire } from '../src/sim/bowling';
 import { fieldPlaces } from '../src/sim/field';
 import { sectorOf } from '../src/game/match-scene';
-import { deliveryBg, deliveryCam, drawPlay } from '../src/game/views';
-import { FB } from '../src/engine/fb';
+import { moment } from '../src/three/moment';
+import { Rig, Skeleton3 } from '../src/three/skeleton';
+import { HEAD, collarBits, hairBits, headBits } from '../src/three/heads';
 import { goldenHashes } from '../tools/golden';
 import golden from './golden.json';
 import type { MatchConfig } from '../src/core/types';
@@ -26,7 +28,11 @@ describe('data', () => {
   it('no invented name is a notable real cricketer', () => { for (const t of TEAMS) for (const p of t.players) { const l = p.name.toLowerCase(); expect(real).not.toContain(l); for (const w of l.split(/[\s-]/).slice(1)) expect(banned, p.name).not.toContain(w); } });
   it('ratings are in range and grounds are playable', () => { for (const t of TEAMS) { expect(GROUNDS.some(g => g.id === t.home)).toBe(true); for (const p of t.players) { for (const [k, v] of Object.entries(p.r)) if (k !== 'kmh') { expect(v).toBeGreaterThanOrEqual(5); expect(v).toBeLessThanOrEqual(98); } if (p.bowl) expect(repertoire(p).length).toBeGreaterThanOrEqual(2); } } for (const g of GROUNDS) { expect(g.rx).toBeGreaterThanOrEqual(58); expect(g.ry).toBeLessThanOrEqual(82); } });
   it('has 400+ commentary lines that fit two caption rows', () => { expect(lineCount()).toBeGreaterThanOrEqual(400); expect(LINE_KEYS.length).toBeGreaterThan(30); });
-  it('every music track has parts of equal length', () => { expect(TRACKS.length).toBe(8); for (const t of TRACKS) expect(trackInfo(t).len % 16).toBe(0); });
+  const snd = JSON.parse(readFileSync('public/snd/index.json', 'utf8')), fnv = (q: string) => { let h = 0x811c9dc5; for (const x of new TextEncoder().encode(q)) h = Math.imul(h ^ x, 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+  it('every tune and every kind of sound is in the bundles', () => { for (const t of TRACKS) expect(snd.music[t], t).toBeTruthy(); for (const n of ['bat', 'soft', 'edge', 'toe', 'bounce', 'pad', 'glove', 'stumps', 'step', 'swish']) expect(snd.pcm[n + '0'], n).toBeTruthy(); for (const n of ['move', 'ok', 'back', 'tick', 'bad', 'gun', 'wipe', 'coin', 'rope']) expect(snd.pcm[n], n).toBeTruthy(); for (const n of ['bed0', 'bed1', 'six0', 'four0', 'wkt0', 'ooh0', 'groan0', 'gasp0', 'clap0', 'ovation0', 'howzat0', 'joy0', 'yes0', 'no0', 'two0', 'catch0', 'field0', 'over0', 'ump2', 'drum0']) expect(snd.fx[n], n).toBeTruthy(); });
+  it('every commentary line can be spoken for every player, and says what the caption shows', () => {
+    const r = new Rng(5), miss = new Set<string>(); for (const l of ALL_LINES) for (let k = 0; k < 24; k++) { const t = r.pick(TEAMS), nm = () => r.pick(r.pick(TEAMS).players).name.split(' ').slice(1).join(' '), v = { b: nm(), w: nm(), f: nm(), t: t.name, s: `${t.name} ${r.int(0, 420)}-${r.int(0, 10)}`, n: l.key === 'six' ? r.int(60, 118) : r.int(0, 30), k: r.int(147, 160), r: r.pick(['STRAIGHT', 'COVER', 'FINE LEG', 'POINT']) }, q = fill(l.key, l.s, v); expect(q.text).not.toMatch(/[{}]|undefined/); for (const c of q.clips) { if (!snd[l.v][fnv(c)]) miss.add(`${l.v}:${c}`); if (/^[A-Za-z]/.test(c)) expect(q.text.toLowerCase().replace(/[^a-z]/g, '')).toContain(c.toLowerCase().replace(/[^a-z]/g, '')); } } expect([...miss]).toEqual([]);
+  });
   it('never names the games or brands that inspired it', () => { const bad = new RegExp(atob('YnJpYW4gbGFyYXxzaGFuZSB3YXJuZXxjb2RlbWFzdGVyc3xhdWRpb2dlbmljfHN1cGVyIGludGVybmF0aW9uYWx8Y2hhbm5lbCBuaW5lfGNoYW5uZWwgOQ=='), 'i'); /* encoded, so the repo itself stays clean */ const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`])); for (const f of [...walk('src'), 'README.md', 'STATUS.md', 'CLAUDE.md', 'index.html', ...walk('tests'), ...walk('tools')]) expect(bad.test(readFileSync(f, 'utf8')), f).toBe(false); });
 });
 describe('determinism', () => {
@@ -43,5 +49,18 @@ describe('whole matches', () => {
 });
 describe('controls and picture', () => {
   it('left is the off side for a right-hander and the leg side for a left-hander', () => { expect(sectorOf(7, 1, true)).toBe(7); expect(sectorOf(7, -1, true)).toBe(3); expect(sectorOf(1, -1, true)).toBe(1); expect(sectorOf(8, -1, true)).toBe(2); expect(sectorOf(5, 1, false)).toBe(1); });
-  it('draws a complete frame in Node', () => { const L = createMatch(cfg()), r = new Rng(1); while (!inn(L.m).bowler) autoStep(L, r); const s = new BallSim(setupBall(L, { plan: aiPlan(L, r) })), fb = new FB(), look = { ground: GROUNDS[1], pitchType: 'flat' as const, pitch: setupBall(L).pitch, night: false, overcast: false, test: false, circle: true, time: 0, excite: 0 }; for (let i = 0; i < 90; i++) s.step(); deliveryBg(fb, deliveryCam(), look); drawPlay(fb, deliveryCam(), s, { t: s.t, look, dress: { bat: TEAMS[0].kit, bowl: TEAMS[1].kit, whites: false } }); expect(new Set(fb.d).size).toBeGreaterThan(60); void applyMut; });
+  const glb = (f: string) => { const b = readFileSync(`art/${f}.glb`), n = b.readUInt32LE(12); return { j: JSON.parse(b.subarray(20, 20 + n).toString('utf8')), bin: b.subarray(28 + n) }; }, F = glb('figure'), rig = new Rig(new Skeleton3(F.j.extras));
+  it('every big head is sound at all three distances: no holes in the numbers, faces outwards, within budget', () => {
+    const k = rig.k; { const h = HEAD; for (const lod of [0, 1, 2]) for (let cut = 0; cut < 5; cut++) for (const under of [0, 1, 2] as const) { let n = 0; for (const b of [headBits(h, k, lod), hairBits(h, k, lod, cut, under), collarBits(h, k, lod)]) { const v = b.part.length; expect(b.p.every(Number.isFinite) && b.n.every(Number.isFinite)).toBe(true); expect(b.p).toHaveLength(v * 3); expect(b.b).toHaveLength(v * 2); expect(b.i.every(i => i < v)).toBe(true); n += b.i.length / 3; } expect(n, `${lod} ${cut}`).toBeLessThan([16000, 5600, 2100][lod]); } }
+  });
+  it('models keep to the art brief: budgets, sound triangles, and the copy the game loads is the same file', () => {
+    const tri: Record<string, number> = {}; for (const f of ['figure', 'world']) { const { j, bin } = f === 'figure' ? F : glb(f); expect(Buffer.from(JSON.parse(readFileSync(`public/3d/${f}.json`, 'utf8')), 'base64').equals(readFileSync(`art/${f}.glb`))).toBe(true);
+      for (const m of j.meshes) { const p = m.primitives[0], a = j.accessors[p.indices], v = j.bufferViews[a.bufferView], big = a.componentType === 5125, n = j.accessors[p.attributes.POSITION].count; tri[m.name] = a.count / 3; let bad = 0; for (let i = 0; i < a.count; i += 3) { const at = (k: number) => (big ? bin.readUInt32LE(v.byteOffset + k * 4) : bin.readUInt16LE(v.byteOffset + k * 2)), x = at(i), y = at(i + 1), z = at(i + 2); if (x === y || y === z || x === z || x >= n || y >= n || z >= n) bad++; } expect(bad, m.name).toBe(0); } }
+    const man = (l: number) => ['arms', 'shirt', 'trousers', 'shoes', 'helmet', 'grille', 'pads', 'gloves'].reduce((s, p) => { let q = l; while (!(`${p}.${q}` in tri)) q--; return s + tri[`${p}.${q}`]; }, 0); const own = (l: number) => [headBits(HEAD, rig.k, l), hairBits(HEAD, rig.k, l, 0, 2), collarBits(HEAD, rig.k, l)].reduce((s, b) => s + b.i.length / 3, 0); expect(man(0) + own(0)).toBeLessThan(30000); expect(man(1) + own(1)).toBeLessThan(15000); expect(man(2) + own(2)).toBeLessThan(7000);
+    expect(F.j.meshes.some((m: { name: string }) => /^(head|hair|eyes|mouth)/.test(m.name))).toBe(false); // the big heads are built in code
+  });
+  it('every pose in a match is a possible one: whole numbers, feet on the turf, two hands on the bat', () => {
+    const L = createMatch(cfg({ overs: 5, seed: 3 })), r = new Rng(3); let balls = 0; while (!L.m.result && balls < 46) { if (!inn(L.m).bowler) { autoStep(L, r); continue; } balls++; const s = new BallSim(setupBall(L, { plan: aiPlan(L, r) })); const look = (t: number) => { for (const a of moment(s, { t, idle: t })) { rig.solve(a.pose, a.p?.look.height ?? 1.78); for (const q of rig.pos) if (!Number.isFinite(q.x + q.y + q.z)) throw new Error(`${a.key} at ${t}`); const id = rig.k.id, low = Math.min(rig.pos[id.foot_l].z, rig.pos[id.foot_r].z); expect(low, `${a.key} ${t}`).toBeGreaterThan(-0.02); if (a.id === 11 && a.key === 'bat') { const [x, y, z] = a.pose.bat!.top, d = (h: string) => { const p = rig.pos[id[h]]; return Math.hypot(p.x - x, p.y - y, p.z - z); }; expect(Math.min(d('hand_l'), d('hand_r')), `top hand ${t}`).toBeLessThan(0.22); expect(Math.max(d('hand_l'), d('hand_r')), `bottom hand ${t}`).toBeLessThan(0.4); } } }; for (let t = -2.5; t < 0; t += 0.21) look(t); while (!s.done) { s.step(); if (s.tick % 37 === 0) look(s.t); } autoStep(L, r); }
+  }, 60000);
+  it('the bowling hand is where the ball leaves from', () => { for (const t of TEAMS) for (const p of t.players.filter(q => q.bowl)) { const L = createMatch(cfg({ teams: [t.id === 'ind' ? 'aus' : 'ind', t.id] }), 0, true); inn(L.m).bowler = p.id; if (!L.m.xi[1].includes(p.id)) L.m.xi[1][10] = p.id; const s = new BallSim(setupBall(L)), a = moment(s, { t: -0.0001 }).find(q => q.id === 1)!, h = p.arm === 1 ? 'r' : 'l'; rig.solve(a.pose, p.look.height); const w = rig.pos[rig.k.id['hand_' + h]], R = s.path.release, d = Math.hypot(w.x - R.x, w.y - R.y, w.z - R.z); expect(d, `${p.name} ${w.x.toFixed(2)},${w.y.toFixed(2)},${w.z.toFixed(2)} v ${R.x.toFixed(2)},${R.y.toFixed(2)},${R.z.toFixed(2)}`).toBeLessThan(0.34); } void applyMut; });
 });

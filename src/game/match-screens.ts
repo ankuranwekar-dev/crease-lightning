@@ -10,7 +10,8 @@ import type { Preset } from '../sim/field';
 import { autoStep, bowlTeam, chooseBowler, Live, wantsFollowOn } from '../sim/match';
 import { canBowl, inn, lead, MatchState, oversStr, quota, resultText, startNextMut } from '../sim/rules';
 import * as Hud from './hud';
-import { AMBER, bar, cyc, DIM, GOLD, GREEN, heading, Item, Menu, menuBg, NAVY, RED, STEEL } from './ui';
+import { VIEWS } from './film';
+import { AMBER, bar, btn, cyc, DIM, GOLD, GREEN, heading, Item, Menu, menuBg, NAVY, RED, STEEL } from './ui';
 import type { MatchScene } from './match-scene';
 import { SettingsScene } from './menus';
 
@@ -43,7 +44,7 @@ export class CardScene extends Scene {
   protected finish() { this.done(); }
   key(e: KeyEv) { if (!e.down) return; const n = this.cards.length; if (e.a === 'A' || e.a === 'right') { sfx('move'); if (++this.page >= n) { this.page = n - 1; if (e.a === 'A') this.finish(); } } else if (e.a === 'left') { this.page = Math.max(0, this.page - 1); sfx('move'); } else if (e.a === 'B' || e.a === 'pause') { sfx('back'); this.finish(); } }
   tapAny(x: number) { this.key({ a: x < W * 0.25 ? 'left' : 'A', down: true, t: 0 }); return true; }
-  draw(fb: FB) { menuBg(fb, this.t); this.cards[this.page](fb); const n = this.cards.length; for (let i = 0; i < n; i++) fb.rect(W / 2 - n * 4 + i * 8, H - 6, 5, 3, i === this.page ? GOLD : rgb(0x40508c)); text(fb, this.foot, W - 8, H - 9, DIM, { align: 2 }); }
+  draw(fb: FB) { menuBg(fb, this.t); this.cards[this.page](fb); const n = this.cards.length; for (let i = 0; i < n; i++) fb.rect(W / 2 - n * 4 + i * 8, H - 6, 5, 3, i === this.page ? GOLD : rgb(0x40508c)); text(fb, this.foot.replace(/^A/, btn(this, 'A')), W - 8, H - 9, DIM, { align: 2 }); }
 }
 
 export class InningsBreak extends CardScene {
@@ -85,7 +86,7 @@ export class PauseScene extends Scene {
     if (!nets) { it.push({ label: 'SCORECARD', go: () => this.app.push(new CardScene(m, () => this.app.pop())) });
       it.push({ label: 'PLAY ON TO END OF OVER', off: () => !can, go: sim('over'), hint: 'THE COMPUTER PLAYS BOTH SIDES UNTIL THEN' }, { label: 'PLAY ON TO NEXT WICKET', off: () => !can, go: sim('wicket') }); if (test) it.push({ label: 'PLAY ON TO END OF SESSION', off: () => !can, go: sim('session') }); it.push({ label: 'PLAY ON TO END OF INNINGS', off: () => !can, go: sim('innings') }, { label: 'PLAY OUT THE MATCH', off: () => !can, go: sim('match') });
       if (test && m.cfg.human === i.bat && !i.done) it.push({ label: 'DECLARE THE INNINGS', off: () => !can, go: () => { this.app.pop(true); ms.declareNow(); } }); }
-    it.push({ label: 'SETTINGS', go: () => this.app.push(new SettingsScene()) }, { label: nets ? 'LEAVE THE NETS' : 'SAVE AND QUIT', color: rgb(0xffa090), go: () => { ms.store(); ms.o.onQuit(); } }); this.menu = new Menu(it, 82, 36, 220, 10, 16);
+    it.push({ label: 'CAMERA', value: () => VIEWS[ms.viewId], lr: d => ms.changeView(d), hint: ms.batting ? "BATTER'S EYE LOOKS UP THE PITCH FROM BEHIND THE BATTER" : undefined }, { label: 'SETTINGS', go: () => this.app.push(new SettingsScene()) }, { label: nets ? 'LEAVE THE NETS' : 'SAVE AND QUIT', color: rgb(0xffa090), go: () => { ms.store(); ms.o.onQuit(); } }); this.menu = new Menu(it, 82, 36, 220, 10, 16);
   }
   key(e: KeyEv) { this.menu.key(e, () => this.app.pop()); }
   draw(fb: FB) { menuBg(fb, this.t); heading(fb, 'PAUSED', this.ms.o.mode === 'nets' ? 'NETS' : `${Hud.team(this.ms.m, inn(this.ms.m).bat).code} ${Hud.scoreStr(inn(this.ms.m))}`); this.menu.draw(fb, this); void settings; }
@@ -101,6 +102,6 @@ export class ResultScene extends Scene {
   draw(fb: FB) {
     menuBg(fb, this.t); const m = this.L.m, r = m.result!, n = [Hud.team(m, 0).name, Hud.team(m, 1).name] as [string, string]; heading(fb, m.cfg.label ?? 'RESULT'); const head = this.won === true ? 'VICTORY!' : this.won === false ? 'DEFEAT' : r.winner === null ? r.text.replace('MATCH ', '') + '!' : 'FULL TIME'; bigText(fb, head, W / 2, 40, this.won === false ? 0xc0c8e0 : 0xfff0a0, this.won === false ? 0x5060a0 : 0xf08020, 1, { align: 1, sp: 4 });
     text(fb, resultText(m, n), W / 2, 62, WHITE, { align: 1, shadow: INK }); let y = 78; for (const i of m.innings) { const t = Hud.team(m, i.bat), w = r.winner === i.bat; bar(fb, 62, y, 260, 15, ...(w ? AMBER : STEEL)); text(fb, t.name.toUpperCase(), 72, y + 4, w ? INK : WHITE, { shadow: w ? null : INK }); text(fb, `${Hud.scoreStr(i)}  (${oversStr(i.balls)})`, 312, y + 4, w ? INK : WHITE, { align: 2, shadow: w ? null : INK }); y += 18; }
-    const b = ResultScene.best(m); text(fb, 'PLAYER OF THE MATCH', W / 2, y + 6, GOLD, { align: 1, shadow: INK }); text(fb, `${Hud.nm(b.id)}   ${b.s}`, W / 2, y + 18, WHITE, { align: 1, shadow: INK }); text(fb, 'B: SCORECARDS', 14, H - 12, DIM); text(fb, 'A: CONTINUE', W - 14, H - 12, DIM, { align: 2 });
+    const b = ResultScene.best(m); text(fb, 'PLAYER OF THE MATCH', W / 2, y + 6, GOLD, { align: 1, shadow: INK }); text(fb, `${Hud.nm(b.id)}   ${b.s}`, W / 2, y + 18, WHITE, { align: 1, shadow: INK }); text(fb, `${btn(this, 'B')}: SCORECARDS`, 14, H - 12, DIM); text(fb, `${btn(this, 'A')}: CONTINUE`, W - 14, H - 12, DIM, { align: 2 });
   }
 }

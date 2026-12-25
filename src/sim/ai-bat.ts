@@ -77,5 +77,5 @@ export function aiBat(sim: BallSim, rng: Rng): AiShot {
   const sec = opts[rng.weighted(opts.map(o => 0.12 + gap(sim, o, loft) ** 2))];
   let shot = pickShot(sec, loft ? 'loft' : 'ground', short, spin, line, at.z);
   if (shot.foot === 'd' && (j.pitchY > 4.7 || line > 0.55 || line < -0.2 || rng.chance(0.55))) shot = sec === 8 ? SHOTS.loftC : SHOTS.loftS; // only skip down to one that is there for it
-  return { shot, delta: delta * (loft ? 1.12 : 1), scale: 1 };
+  return { shot, delta: delta * (loft ? 1.05 : 1), scale: 1 };
 }

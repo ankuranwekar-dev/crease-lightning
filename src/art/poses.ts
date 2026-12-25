@@ -33,7 +33,7 @@ export function runPose(x: number, y: number, face: number, h: number, dist: num
   const [al, zl] = leg(u, cyc, v), [ar, zr] = leg(u + 0.5, cyc, v), k = cl(v / 6), bob = Math.abs(Math.sin(u * 2 * PI + 0.6)) * 0.035 * k;
   const at = (f: number, r: number, z: number): V3 => [x + F[0] * f + R[0] * r, y + F[1] * f + R[1] * r, z];
   const s: Spec = { x, y, hip: h * L(0.525, 0.495, k) + bob, face, lean: L(0.06, 0.3, k), twist: Math.sin(u * 2 * PI) * 0.35 * k, fl: at(al, -0.09, zl), fr: at(ar, 0.09, zr) };
-  const sw = Math.sin(u * 2 * PI + 0.35), sh = shoulders(s, h), arm = (c: V3, p: number): V3 => add(add(add(c, F, 0.13 + 0.26 * p * k), [0, 0, 1], -0.27 * h * L(1, 0.62, k) + 0.12 * p * k), R, 0);
+  const sw = Math.sin(u * 2 * PI + 0.35), sh = shoulders(s, h), arm = (c: V3, p: number): V3 => add(add(add(c, F, L(0.03 + 0.1 * p * Math.min(1, v), 0.13 + 0.26 * p, k)), [0, 0, 1], L(-0.35, -0.167, k) * h + 0.12 * p * k), R, 0);
   s.hl = arm(sh.l, -sw); s.hr = arm(sh.r, sw); s.elbow = add([0, 0, -0.5], F, -1);
   if (o.bat) {
     const g = add(add(sh.r, F, 0.2 + 0.1 * sw), [0, 0, 1], -0.24 * h), r = o.reach ?? 0;
@@ -68,20 +68,20 @@ export function bowlerPose(p: Player, relX: number, t: number, ball: boolean): S
     if (t > -0.03) { const w3 = ss(-0.03, 0.3, t); fr = lv(rb, at(0.16, ffD + (spin ? 0.7 : 1.25), 0), w3); fr[2] = Math.sin(w3 * PI) * (spin ? 0.25 : 0.42); }
     if (t > 0.26) { const c2 = cycleLen(v0 * 0.55), d0 = bowlerTravel(p, 0.3), u = (travel - d0) / c2, go = ss(0.26, 0.46, t), g = (uu: number, sd: number): V3 => { const [f, z] = leg(uu, c2, v0 * 0.55); return [X - sd * 0.12, Y - f, z]; }; fl = lv(fl, g(u + 0.45, -1), go); fr = lv(fr, g(u + 0.02, 1), go); }
   }
-  const hip = h * K(t, [[q.jump - 0.2, 0.495], [q.jump, 0.5], [(q.jump + q.bfc) / 2, spin ? 0.53 : 0.555], [q.bfc, 0.5], [q.ffc, spin ? 0.485 : 0.468], [-0.05, 0.5], [0, 0.527], [0.1, 0.52], [0.18, 0.5], [0.4, 0.485], [0.9, 0.51]]);
+  const hip = h * K(t, [[q.jump - 0.2, 0.495], [q.jump, 0.5], [(q.jump + q.bfc) / 2, spin ? 0.53 : 0.555], [q.bfc, 0.5], [q.ffc, spin ? 0.485 : 0.468], [-0.05, 0.508], [0, 0.54], [0.1, 0.524], [0.18, 0.5], [0.4, 0.485], [0.9, 0.51]]);
   const s: Spec = {
     x: X, y: Y, hip, face, fl, fr,
     twist: K(t, [[q.jump - 0.25, 0], [q.bfc - 0.02, -1.35], [q.ffc, -1.05], [0.0, 0.18], [0.14, 0.95], [0.4, 0.6], [0.8, 0]]),
     hipTwist: K(t, [[q.jump - 0.2, 0], [q.bfc, -1.05], [q.ffc, -0.5], [0, 0.12], [0.25, 0.4], [0.7, 0]]),
-    lean: K(t, [[q.jump - 0.3, 0.2], [q.bfc - 0.08, -0.12], [q.bfc, -0.2], [q.ffc, -0.1], [0, 0.26], [0.14, spin ? 0.62 : 0.98], [0.36, spin ? 0.5 : 0.8], [0.9, 0.2]]),
-    side: K(t, [[q.jump, 0], [q.bfc, 0.1], [q.ffc, -0.1], [0, -0.36], [0.16, -0.24], [0.5, 0]]),
+    lean: K(t, [[q.jump - 0.3, 0.2], [q.bfc - 0.08, -0.12], [q.bfc, -0.2], [q.ffc, -0.1], [0, spin ? 0.5 : 0.41], [0.14, spin ? 0.62 : 0.98], [0.36, spin ? 0.5 : 0.8], [0.9, 0.2]]),
+    side: K(t, [[q.jump, 0], [q.bfc, 0.1], [q.ffc, -0.1], [0, -0.25], [0.16, -0.24], [0.5, 0]]),
     toeL: K(t, [[q.jump, 0], [q.ffc, 0.12], [1, 0]]), toeR: K(t, [[q.jump, 0.1], [q.bfc, 1.2], [-0.03, 1.0], [0.3, 0.1]]),
     look: [0, 1, 0.7],
   };
   const sh = shoulders(s, h, p.look.build), A = ARM * h * 0.99;
   // bowling arm: angle from hanging straight down, going back and over the top; 180 = upright
-  const th = KL(t, [[q.jump, -40], [q.bfc - 0.07, -8], [q.bfc + 0.04, 22], [q.ffc, 92], [-0.05, 138], [0, 184], [0.045, 236], [0.09, 285], [0.15, 330], [0.24, 372], [0.42, 392], [0.8, 360]]) * PI / 180;
-  const out = K(t, [[q.bfc, 0.1], [q.ffc, 0.12], [0, 0.1], [0.12, -0.35], [0.25, -0.75], [0.5, -0.4], [0.9, 0.1]]);
+  const th = KL(t, [[q.jump, -40], [q.bfc - 0.07, -8], [q.bfc + 0.04, 22], [q.ffc, 92], [-0.05, 138], [0, spin ? 195 : 190], [0.045, 240], [0.09, 285], [0.15, 330], [0.24, 372], [0.42, 392], [0.8, 360]]) * PI / 180;
+  const out = K(t, [[q.bfc, 0.1], [q.ffc, 0.12], [0, 0.19], [0.12, -0.35], [0.25, -0.75], [0.5, -0.4], [0.9, 0.1]]);
   const dir = nrm([-out, Math.sin(th), -Math.cos(th)]); // -x is his right, -y forwards
   const load = 1 - ss(q.bfc - 0.17, q.bfc - 0.02, t);
   if (t < q.jump - 0.12) { const r = runPose(X, Y, face, h, travel - jt + st * cyc, v0); s.hl = r.hl; s.hr = r.hr; s.lean = r.lean; s.twist = r.twist; s.elbow = r.elbow; const w = ss(q.jump - 0.42, q.jump - 0.12, t); const c = add(sh.neck, [0, -0.24, -0.1]); if (w > 0) { s.hr = lv(s.hr!, add(c, [-0.05, 0, 0]), w); s.hl = lv(s.hl!, add(c, [0.07, 0, 0]), w); } }
@@ -107,11 +107,13 @@ export interface BatAnim {
   duck?: boolean;
 }
 const SW = 0.67; // top hand to sweet spot
+const UP0 = -0.2, UP1 = 0.08; // the bat goes back as the bowler's arm comes over, then waits
 /** The batter at time t (seconds from release). Built as a right-hander, mirrored for left-handers. */
-export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null): Spec {
+export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null, idle?: number): Spec {
   const h = p.look.height, zt = h * 0.445;
-  const stance: BK = { t: -9, hx: -0.34, hy: 1.2, hip: 0.475, lean: 0.36, side: 0.02, tw: 0.12, ff: [-0.27, 1.52, 0], bf: [-0.3, 0.98, 0], top: [-0.03, 1.2, zt], bd: nrm([0.02, -0.2, -0.95]), bfHeel: 0 };
-  const lift: BK = { ...stance, hip: 0.48, lean: 0.3, side: -0.04, tw: -0.1, top: [-0.12, 0.92, h * 0.6], bd: nrm([0.1, -0.62, 0.78]) };
+  // side-on, feet either side of the popping crease; hips back and knees soft so that the head is over the toes; hands by the front thigh, bat sloping down to the back toe
+  const stance: BK = { t: -9, hx: -0.47, hy: 1.25, hip: 0.448, lean: 0.62, side: -0.05, tw: -0.04, ff: [-0.28, 1.49, 0], bf: [-0.3, 1.01, 0], top: [0.0, 1.37, zt], bd: nrm([0.05, -0.40, -0.80]), bfHeel: 0 };
+  const lift: BK = { ...stance, hx: -0.42, hip: 0.46, lean: 0.46, side: -0.06, tw: -0.2, top: [-0.02, 1.0, h * 0.555], bd: nrm([0.14, -0.60, 0.72]) };
   const ks: BK[] = [];
   const tc = a.tc, sh = a.shot;
   if (!sh) { // leave: inside the line, bat out of the way; or duck
@@ -119,7 +121,7 @@ export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null)
     const g: BK = a.duck ? { ...lift, hip: 0.27, lean: 0.95, side: 0.1, ff: [-0.28, 1.6, 0], bf: [-0.32, 0.85, 0], top: [-0.25, 1.25, 0.62], bd: nrm([-0.2, -0.5, -0.3]) }
       : a.short ? { ...lift, hy: 0.95, hip: 0.5, lean: 0.12, bf: [x - 0.1, 0.62, 0], ff: [x - 0.05, 1.1, 0], hx: x - 0.15, top: [x - 0.12, 0.95, h * 0.72], bd: nrm([-0.12, -0.3, 0.95]) }
         : { ...lift, hx: x - 0.12, hy: 1.5, hip: 0.44, lean: 0.3, side: -0.12, ff: [x, 1.86, 0], bf: [-0.3, 0.98, 0], top: [x - 0.12, 1.55, h * 0.7], bd: nrm([-0.1, -0.1, 0.99]), bfHeel: 0.05 };
-    ks.push({ ...stance, t: tc - 0.5 }, { ...lift, t: tc - 0.26 }, { ...g, t: tc - 0.03 }, { ...g, t: tc + 0.45 }, { ...stance, t: tc + 1.0 });
+    ks.push({ ...stance, t: Math.min(UP0, tc - 0.5) }, { ...lift, t: Math.min(UP1, tc - 0.27) }, { ...lift, t: tc - 0.26 }, { ...g, t: tc - 0.03 }, { ...g, t: tc + 0.45 }, { ...stance, t: tc + 1.0 });
   } else {
     const C: V3 = [a.bx, a.yc, Math.max(0.16, a.bz)], soft = !!sh.soft, loft = sh.el > 10, v = sh.face === 'v', off = sh.az > 0, sq = Math.min(1, Math.abs(sh.az) / 100);
     let bd: V3 = v ? nrm([0.02 + (off ? 0.12 : -0.1) * sq, loft ? 0.22 : -0.16, -1]) : sh.foot === 'k' ? nrm([off ? -0.75 : 0.82, 0.12, -0.28]) : off ? nrm([0.9, -0.05, -0.2]) : nrm([0.9, 0.18, -0.22]);
@@ -139,7 +141,7 @@ export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null)
       c = { t: tc, hx: bx - 0.08, hy: 0.62, hip: 0.5, lean: v ? 0.2 : off ? 0.34 : 0.1, side: v ? -0.03 : 0.04, tw: open ? 1.15 : off && !v ? -0.35 : 0.12, ff: [bx + (open ? -0.28 : 0.02), open ? 0.95 : 0.88, v ? 0.03 : 0], bf: [bx, 0.42, 0], top, bd, bfHeel: 0 };
     }
     const st = a.swing, rise: BK = { ...lift, hx: L(lift.hx, c.hx, 0.55), hy: L(lift.hy, c.hy, 0.55), hip: L(lift.hip, c.hip, 0.5), ff: lv(lift.ff, c.ff, 0.8), bf: lv(lift.bf, c.bf, sh.foot === 'b' || sh.foot === 'd' ? 0.85 : 0.2), tw: Math.min(-0.15, c.tw - 0.5), top: v ? [L(-0.12, c.top[0], 0.4), c.hy - 0.28, h * (soft ? 0.52 : 0.62)] : [c.hx - 0.02, c.hy - 0.2, h * (sh.foot === 'k' ? 0.5 : 0.7)], bd: v ? nrm([0.08, -0.7, soft ? 0.35 : 0.72]) : nrm([0.3, -0.72, 0.62]) };
-    ks.push({ ...stance, t: Math.min(st, tc - 0.12) - 0.36 }, { ...lift, t: Math.min(st, tc - 0.12) - 0.16 }, { ...rise, t: st });
+    { const b0 = Math.min(st, tc - 0.12); ks.push({ ...stance, t: Math.min(UP0, b0 - 0.36) }, { ...lift, t: Math.min(UP1, b0 - 0.165) }, { ...lift, t: b0 - 0.16 }, { ...rise, t: st }); }
     if (v && !soft) { const mid: BK = { ...c, t: tc - 0.035, top: add(c.top, [-0.02, -0.14, 0.03]), bd: nrm([bd[0], -0.8, -0.62]) }; ks.push(mid); }
     else if (!v) ks.push({ ...c, t: tc - 0.035, top: add(c.top, [-0.03, -0.12, 0.05]), bd: nrm(sh.foot === 'k' && off ? [-0.3, -0.8, 0.1] : off ? [0.55, -0.75, 0.35] : [0.72, -0.62, 0.15]) });
     ks.push(c);
@@ -161,8 +163,8 @@ export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null)
     }
   }
   let k = ks[0]; for (let i = 0; i < ks.length; i++) { if (t >= ks[i].t) k = i + 1 < ks.length ? mixK(ks[i], ks[i + 1], t) : ks[i]; }
-  if (t < ks[0].t && t > -0.6) { const tap = Math.max(0, Math.sin(t * 9)) * 0.06; k = { ...k, top: add(k.top, [0, 0, tap]) }; } // tapping the crease
-  const s: Spec = { x: k.hx, y: k.hy, hip: k.hip * h, face: PI / 2, lean: k.lean, side: k.side, twist: k.tw, hipTwist: k.tw * 0.5, fl: k.ff, fr: [k.bf[0], k.bf[1], k.bf[2] + k.bfHeel], toeL: -0.5, toeR: 0.1, elbow: [0.25, 0.5, -0.8], look: ballPos ?? [0.4, 19, 1.8] };
+  if (t < ks[0].t) { const q = idle ?? t, tap = Math.max(0, Math.sin(q * 5.5)) ** 2 * (Math.sin(q * 0.9) > -0.3 ? 0.07 : 0) * cl((ks[0].t - t) * 4); k = { ...k, top: add(k.top, [0, 0, tap]), hip: k.hip + 0.003 * Math.sin(q * 1.8) }; } // tapping the crease
+  const s: Spec = { x: k.hx, y: k.hy, hip: k.hip * h, face: PI / 2, lean: k.lean, side: k.side, twist: k.tw, hipTwist: k.tw * 0.5, fl: k.ff, fr: [k.bf[0], k.bf[1], k.bf[2] + k.bfHeel], toeL: -0.32, toeR: 0.06, elbow: [0.25, 0.5, -0.8], look: ballPos ?? [0.4, 19, 1.8] };
   const fc = nrm([Math.sin((a.az || 0) * PI / 180) * 0.6, 1, 0]);
   // keep both hands on the bat: if it is out of reach, move the body to it first, then the bat
   for (let n = 0; n < 3; n++) {
@@ -176,7 +178,7 @@ export function batterPose(p: Player, t: number, a: BatAnim, ballPos: V3 | null)
 
 // --- everyone else ----------------------------------------------------------------------------------------------
 const frame = (x: number, y: number, face: number) => { const F: V3 = [Math.sin(face), Math.cos(face), 0], R: V3 = [Math.cos(face), -Math.sin(face), 0]; return { F, R, at: (f: number, r: number, z: number): V3 => [x + F[0] * f + R[0] * r, y + F[1] * f + R[1] * r, z] }; };
-export function standPose(x: number, y: number, face: number, h: number, t = 0): Spec { const { at } = frame(x, y, face), b = Math.sin(t * 2) * 0.006; return { x, y, hip: h * 0.527 + b, face, lean: 0.04, fl: at(0, -0.13, 0), fr: at(0, 0.13, 0), hl: at(0.1, -0.25, h * 0.47), hr: at(0.1, 0.25, h * 0.47) }; }
+export function standPose(x: number, y: number, face: number, h: number, t = 0): Spec { const { at } = frame(x, y, face), b = Math.sin(t * 2) * 0.006; return { x, y, hip: h * 0.527 + b, face, lean: 0.04, fl: at(0, -0.13, 0), fr: at(0, 0.13, 0), hl: at(0.045, -0.235, h * 0.452), hr: at(0.045, 0.235, h * 0.452) }; }
 export function readyPose(x: number, y: number, face: number, h: number, low: number): Spec { const { at } = frame(x, y, face); return { x, y, hip: h * L(0.5, 0.31, low), face, lean: L(0.45, 0.75, low), fl: at(0, -0.24, 0), fr: at(0, 0.24, 0), toeL: -0.3, toeR: 0.3, hl: at(0.42, -0.1, h * L(0.36, 0.26, low)), hr: at(0.42, 0.1, h * L(0.36, 0.26, low)), look: at(9, 0, 0.8) }; }
 export function keeperPose(x: number, y: number, face: number, h: number, up: number, hands?: V3): Spec {
   const { at } = frame(x, y, face), g = hands ?? at(0.45, 0, L(0.22, 0.7, up));
@@ -200,7 +202,7 @@ export function appealPose(x: number, y: number, face: number, h: number, t: num
 
 export type Signal = 'none' | 'out' | 'four' | 'six' | 'wide' | 'noball' | 'bye' | 'legbye' | 'notout' | 'dead';
 export function umpirePose(x: number, y: number, face: number, h: number, sig: Signal, t: number): Spec {
-  const s = standPose(x, y, face, h), { at } = frame(x, y, face), r = ss(0, 0.3, t), S = h * 0.8; let hr = at(0.1, 0.25, h * 0.47), hl = at(0.1, -0.25, h * 0.47);
+  const s = standPose(x, y, face, h), { at } = frame(x, y, face), r = ss(0, 0.3, t), S = h * 0.8; let hr = at(0.045, 0.235, h * 0.452), hl = at(0.045, -0.235, h * 0.452);
   const hr0 = hr, hl0 = hl;
   switch (sig) {
     case 'out': hr = at(0.12, 0.2, h * 1.14); break;

@@ -1,0 +1,5 @@
+{ "viewport": [844, 390], "touch": true, "steps": [
+  {"visible": "#gl"}, {"expectState": {"screen": "TitleScene", "quality": 1}}, {"tap": ["#tv", 0.4, 0.6]},
+  {"expectState": {"screen": "MainMenu"}}, {"tap": ["#tv", 0.4, 0.565]}, {"expectState": {"screen": "NetsScene"}}, {"capture": "nets"},
+  {"tap": ["#tv", 0.4, 0.24]}, {"expectState": {"screen": "MatchScene", "phase": "live"}}, {"tap": "#bA"}, {"capture": "stroke"},
+  {"expectState": {"phase": "beats"}}, {"expectState": {"phase": "live"}}, {"holdTouch": ["#dpad", 0.5, 0.15, 300]}, {"tap": "#bB"}, {"expectState": {"phase": "beats"}}, {"capture": "second"} ] }

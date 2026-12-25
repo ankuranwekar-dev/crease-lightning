@@ -1,12 +1,14 @@
-import { FB, H, INK, rgb, W } from './fb';
+import { FB, H, rgb, W } from './fb';
+import { clearTextCache } from './font';
+import type { View3 } from '../three/view';
 import { settings } from './store';
 import { audioReady, setVolumes, sfx, unlock, vol } from '../audio/audio';
 
-export type Act = 'up' | 'down' | 'left' | 'right' | 'A' | 'B' | 'C' | 'run' | 'back' | 'pause' | 'replay';
+export type Act = 'up' | 'down' | 'left' | 'right' | 'A' | 'B' | 'C' | 'run' | 'back' | 'pause' | 'replay' | 'cam';
 export interface KeyEv { a: Act; down: boolean; t: number; rep?: boolean }
 export interface Pads { A: string; B: string; C: string; run: string; back: string }
 export const MENU_PADS: Pads = { A: 'OK', B: 'BACK', C: '', run: '', back: '' };
-interface Hot { x: number; y: number; w: number; h: number; f: () => void }
+interface Hot { x: number; y: number; w: number; h: number; f: (x: number) => void }
 
 export abstract class Scene {
   app!: App; t = 0; hot: Hot[] = [];
@@ -14,29 +16,30 @@ export abstract class Scene {
   /** the page has gone to the background */ hide() { /* */ }
   update(_dt: number, _now: number) { /* */ }
   abstract draw(fb: FB): void;
+  /** draws the 3D picture behind the interface; false = leave the last one */
+  picture(v: View3, dt: number): void { this.app.backdrop(v, dt); }
   key(_e: KeyEv) { /* */ }
   pads(): Pads { return MENU_PADS; }
+  /** true = keep the thumb pad on screen; menus are tapped directly */ padded = false;
   tapAny(_x: number, _y: number): boolean { return false; }
   /** register a tappable area for this frame */
-  touch(x: number, y: number, w: number, h: number, f: () => void) { this.hot.push({ x, y, w, h, f }); }
+  touch(x: number, y: number, w: number, h: number, f: (x: number) => void) { this.hot.push({ x, y, w, h, f }); }
 }
 const KEYS: Record<string, Act> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
-  KeyZ: 'A', Enter: 'A', KeyX: 'B', Backspace: 'B', KeyC: 'C', Space: 'run', KeyV: 'back', Escape: 'pause', KeyP: 'pause', KeyR: 'replay',
+  KeyZ: 'A', Enter: 'A', KeyX: 'B', Backspace: 'B', KeyC: 'C', Space: 'run', KeyV: 'back', Escape: 'pause', KeyP: 'pause', KeyR: 'replay', KeyQ: 'cam',
 };
 /** The player's own keys win over the standard ones; arrows, Enter and Escape always work. */
 export function actFor(code: string): Act | undefined { for (const [a, c] of Object.entries(settings.keys)) if (c === code) return a as Act; const d = KEYS[code]; return d && settings.keys[d] && !/^(Arrow|Enter|Escape)/.test(code) ? undefined : d; }
 export const keyFor = (a: Act) => settings.keys[a] ?? Object.keys(KEYS).find(k => KEYS[k] === a)!;
-const PAD: [number, Act][] = [[0, 'A'], [1, 'B'], [2, 'C'], [3, 'run'], [5, 'run'], [4, 'back'], [9, 'pause'], [8, 'replay'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
+const PAD: [number, Act][] = [[0, 'A'], [1, 'B'], [2, 'C'], [3, 'run'], [5, 'run'], [4, 'back'], [9, 'pause'], [8, 'replay'], [10, 'cam'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 
 export class App {
-  fb = new FB(); stack: Scene[] = []; held = new Set<Act>(); fps = 60; frames = 0; private wipe = 0; private next: (() => void) | null = null; private snap = new FB();
-  private cv: HTMLCanvasElement; private g: CanvasRenderingContext2D; private src: HTMLCanvasElement; private sg: CanvasRenderingContext2D; private img: ImageData; private midc: HTMLCanvasElement | null = null;
-  private last = 0; private view = { x: 0, y: 0, w: W, h: H }; private btn: Record<string, HTMLElement> = {}; private padState: boolean[] = []; private lab = ''; touchUI = false; scale = 1; /** next key press goes here instead (key set-up) */ capture: ((code: string) => void) | null = null; errors: string[] = [];
-  constructor(private root: HTMLElement) {
-    this.cv = document.createElement('canvas'); this.cv.id = 'tv'; this.g = this.cv.getContext('2d', { alpha: false })!; this.src = document.createElement('canvas'); this.src.width = W; this.src.height = H; this.sg = this.src.getContext('2d', { alpha: false })!;
-    const buf = new ArrayBuffer(W * H * 4); this.fb = new FB(W, H, buf); this.img = new ImageData(new Uint8ClampedArray(buf), W, H);
-    root.appendChild(this.cv); this.controls(); this.listen(); this.layout();
+  fb: FB; stack: Scene[] = []; held = new Set<Act>(); fps = 60; frames = 0; private wipe = 0; private next: (() => void) | null = null;
+  private cv: HTMLCanvasElement; readonly glc: HTMLCanvasElement; private last = 0; private view = { x: 0, y: 0, s: 1 }; private btn: Record<string, HTMLElement> = {}; private padState: boolean[] = []; private lab = ''; touchUI = false; scale = 1; /** next key press goes here instead (key set-up) */ capture: ((code: string) => void) | null = null; errors: string[] = [];
+  /** menu backdrop, set by the menus */ backdrop: (v: View3, dt: number) => void = () => { /* */ }; private org = { x: 0, y: 0 }; private dpr = 1; private slow = 0; private fast = 0; private pw = 1; private ph = 1;
+  constructor(private root: HTMLElement, readonly v3: View3) {
+    this.glc = v3.canvas; this.glc.id = 'gl'; root.appendChild(this.glc); this.cv = document.createElement('canvas'); this.cv.id = 'tv'; this.fb = new FB(this.cv); root.appendChild(this.cv); this.controls(); this.listen(); this.layout(); document.fonts?.addEventListener?.('loadingdone', () => clearTextCache());
     window.addEventListener('resize', () => this.layout()); window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
   }
   get top() { return this.stack[this.stack.length - 1]; }
@@ -48,14 +51,10 @@ export class App {
 
   // --- layout -------------------------------------------------------------------------------------------
   layout() {
-    const dpr = window.devicePixelRatio || 1, vw = window.innerWidth, vh = window.innerHeight, portrait = vh > vw * 1.05;
-    const box = this.root; box.classList.toggle('portrait', portrait); box.classList.toggle('touch', this.touchUI);
-    const cs = getComputedStyle(box), sl = parseFloat(cs.getPropertyValue('--sl')) || 0, sr = parseFloat(cs.getPropertyValue('--sr')) || 0, st = parseFloat(cs.getPropertyValue('--st')) || 0;
-    const aw = (portrait ? vw : vw - (sl + sr) * 0) * dpr, ah = (portrait ? vh * 0.6 : vh) * dpr, fit = Math.min(aw / W, ah / H); let s = Math.floor(fit); if (s < 1 || s / fit < 0.9) s = fit; // whole device pixels when that fills the screen
-    this.scale = s; const w = Math.round(W * s), h = Math.round(H * s); this.cv.width = w; this.cv.height = h; this.cv.style.width = w / dpr + 'px'; this.cv.style.height = h / dpr + 'px';
-    const x = (vw - w / dpr) / 2, y = portrait ? Math.max(st, (vh * 0.52 - h / dpr) / 2) : (vh - h / dpr) / 2; this.cv.style.left = x + 'px'; this.cv.style.top = y + 'px'; this.view = { x, y, w: w / dpr, h: h / dpr };
-    box.classList.toggle('gutters', !portrait && x >= 84); box.style.setProperty('--gut', Math.max(0, x) + 'px'); box.style.setProperty('--below', y + h / dpr + 'px'); box.style.setProperty('--px', s / dpr + 'px');
-    this.midc = null; if (s !== Math.floor(s)) { const k = Math.ceil(s); this.midc = document.createElement('canvas'); this.midc.width = W * k; this.midc.height = H * k; }
+    const dpr = (this.dpr = Math.min(window.devicePixelRatio || 1, 2.5)), vw = window.innerWidth, vh = window.innerHeight, portrait = vh > vw * 1.05, box = this.root; box.classList.toggle('portrait', portrait); box.classList.toggle('touch', this.touchUI);
+    const cs = getComputedStyle(box), inset = (n: string) => { const e = document.getElementById('probe') ?? (() => { const q = document.createElement('div'); q.id = 'probe'; box.appendChild(q); return q; })(); void cs; return parseFloat(getComputedStyle(e).getPropertyValue(n)) || 0; }, sl = inset('padding-left'), sr = inset('padding-right'), st = inset('padding-top');
+    const pw = (this.pw = vw), ph = (this.ph = portrait ? Math.round(vh * 0.56) : vh), s = Math.min(pw / W, ph / H), ox = (pw - W * s) / 2, oy = (ph - H * s) / 2; for (const c of [this.cv, this.glc]) { c.style.width = pw + 'px'; c.style.height = ph + 'px'; c.style.left = '0px'; c.style.top = '0px'; } this.cv.width = Math.round(pw * dpr); this.cv.height = Math.round(ph * dpr); this.sharp();
+    this.scale = s; this.org = { x: ox, y: oy }; this.view = { x: ox, y: oy, s }; const f = this.fb; f.fl = -ox / s; f.fr = W + ox / s; f.ft = -oy / s; f.fb = H + oy / s; f.l = f.fl + sl / s; f.r = f.fr - sr / s; f.t = f.ft + (portrait ? st / s : 0); f.b = f.fb; f.touch = this.touchUI && !portrait; box.style.setProperty('--below', ph + 'px'); box.style.setProperty('--ptop', ox > 58 ? '8px' : '46px');
   }
   private controls() {
     const el = (id: string, cls: string, html = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.innerHTML = html; this.root.appendChild(e); return e; };
@@ -76,14 +75,16 @@ export class App {
     window.addEventListener('keyup', e => { const a = actFor(e.code); if (a) { e.preventDefault(); this.fire(a, false, e.timeStamp); } });
     window.addEventListener('blur', () => { for (const a of [...this.held]) this.fire(a, false, performance.now()); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.top?.hide(); });
-    window.addEventListener('pointerdown', e => { unlock(); if (e.pointerType !== 'mouse' && !this.touchUI) { this.touchUI = true; this.layout(); } }, { capture: true });
-    this.cv.addEventListener('pointerdown', e => { e.preventDefault(); const x = ((e.clientX - this.view.x) / this.view.w) * W, y = ((e.clientY - this.view.y) / this.view.h) * H; this.tap(x, y); });
+    window.addEventListener('pointerdown', e => { unlock(); window.focus(); if (e.pointerType !== 'mouse' && !this.touchUI) { this.touchUI = true; this.layout(); } }, { capture: true });
+    this.cv.addEventListener('pointerdown', e => { e.preventDefault(); this.tap((e.clientX - this.view.x) / this.view.s, (e.clientY - this.view.y) / this.view.s); });
     for (const n of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'dblclick', 'contextmenu', 'selectstart']) this.root.addEventListener(n, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     if (matchMedia('(pointer: coarse)').matches) this.touchUI = true;
   }
+  /** a place on the interface grid, in page pixels */
+  grid(x: number, y: number): [number, number] { return [this.view.x + x * this.view.s, this.view.y + y * this.view.s]; }
   tap(x: number, y: number) {
     if (this.next || !this.top) return; const s = this.top;
-    for (let i = s.hot.length - 1; i >= 0; i--) { const h = s.hot[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { h.f(); return; } }
+    for (let i = s.hot.length - 1; i >= 0; i--) { const h = s.hot[i]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { h.f(x); return; } }
     s.tapAny(x, y);
   }
   fire(a: Act, down: boolean, t: number, rep = false) {
@@ -97,25 +98,24 @@ export class App {
   buzz(ms: number | number[]) { if (settings.buzz) try { navigator.vibrate?.(ms); } catch { /* unsupported */ } }
 
   /** set by tests that drive frames themselves */ manual = false;
-  start() { this.last = performance.now(); const f = (n: number) => { requestAnimationFrame(f); if (this.manual) return; try { this.frame(n); } catch (e) { const m = String((e as Error)?.stack ?? e); if (this.errors.length < 5 && !this.errors.includes(m)) { this.errors.push(m); console.error(e); } } }; requestAnimationFrame(f); }
+  start() { this.last = performance.now(); const f = (n: number) => { if (this.manual) return; try { this.frame(n); } catch (e) { const m = String((e as Error)?.stack ?? e); if (this.errors.length < 5 && !this.errors.includes(m)) { this.errors.push(m); console.error(e); } } }; this.v3.gl.setAnimationLoop(f); }
   frame(now: number) {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; this.frames++; if (dt > 0) this.fps += (1 / dt - this.fps) * 0.04;
-    vol.music = settings.music / 10; vol.fx = settings.sfx / 10; vol.crowd = settings.crowd / 10; if (this.frames % 30 === 0 && audioReady()) setVolumes();
-    this.pollPad(now); const fb = this.fb; fb.clip();
+    this.v3.shake = settings.still ? 0 : settings.shake / 10; vol.music = settings.music / 10; vol.fx = settings.sfx / 10; vol.crowd = settings.crowd / 10; if (this.frames % 30 === 0 && audioReady()) setVolumes();
+    this.pollPad(now); const fb = this.fb; fb.begin(this.scale * this.dpr, this.org.x * this.dpr, this.org.y * this.dpr); this.v3.world.excite *= Math.exp(-dt * 0.6);
     if (this.wipe > 0) {
       this.wipe += dt * 2.6; if (this.wipe >= 1 && this.next) { const n = this.next; this.next = null; n(); }
-      if (this.next) { this.render(fb); this.curtain(fb, this.wipe); } else { if (this.top) { this.top.t += dt; this.top.update(dt, now); } this.render(fb); this.curtain(fb, this.wipe); if (this.wipe >= 2) this.wipe = 0; }
-    } else { const s = this.top; if (s) { s.t += dt; s.update(dt, now); } this.render(fb); }
-    this.sg.putImageData(this.img, 0, 0); const g = this.g;
-    if (this.midc) { const m = this.midc, mg = m.getContext('2d')!; mg.imageSmoothingEnabled = false; mg.drawImage(this.src, 0, 0, m.width, m.height); g.imageSmoothingEnabled = true; g.drawImage(m, 0, 0, this.cv.width, this.cv.height); }
-    else { g.imageSmoothingEnabled = false; g.drawImage(this.src, 0, 0, this.cv.width, this.cv.height); }
-    this.root.classList.toggle('crt', settings.crt);
-    const p = this.top?.pads(); if (p) { const key = Object.values(p).join('|'); if (key !== this.lab) { this.lab = key; for (const k of ['A', 'B', 'C', 'run', 'back'] as const) { const e = this.btn[k]; e.firstElementChild!.textContent = p[k]; e.classList.toggle('off', !p[k]); } } }
+      if (this.next) { this.render(fb, 0); this.curtain(fb, this.wipe); } else { if (this.top) { this.top.t += dt; this.top.update(dt, now); } this.render(fb, dt); this.curtain(fb, this.wipe); if (this.wipe >= 2) this.wipe = 0; }
+    } else { const s = this.top; if (s) { s.t += dt; s.update(dt, now); } this.render(fb, dt); }
+    if (!this.manual) this.pace(dt);
+    const p = this.top?.pads(); if (p) { if (this.root.classList.contains('menus') === this.top!.padded) this.root.classList.toggle('menus', !this.top!.padded); const key = Object.values(p).join('|'); if (key !== this.lab) { this.lab = key; this.root.classList.toggle('watch', p.A === 'SKIP'); for (const k of ['A', 'B', 'C', 'run', 'back'] as const) { const e = this.btn[k]; e.firstElementChild!.textContent = p[k]; e.classList.toggle('off', !p[k]); } } }
   }
-  private render(fb: FB) { const s = this.top; if (!s) return; s.hot = []; fb.clip(); s.draw(fb); fb.clip(); }
+  private render(fb: FB, dt: number) { const s = this.top; if (!s) return; s.hot = []; s.picture(this.v3, dt); fb.clip(); s.draw(fb); fb.clip(); }
+  /** If the device cannot keep up, draw the 3D picture at a lower resolution; if it has time to spare, raise it. */
+  private pace(dt: number) { if (settings.quality !== 1 || dt <= 0 || dt > 0.09 || this.t0++ < 90) return; if (dt > 1 / 46) this.slow++; else if (dt < 1 / 56) this.fast++; if (this.slow + this.fast < 75) return; const v = this.v3; let q = v.quality; if (this.slow > 28) { if (q < 0.87 && v.lens.level === 2) v.setDetail(v.low, 1); else if (q < 0.8 && !v.low) v.setDetail(true, v.lens.level); else q *= 0.86; } else if (this.slow < 3) q = Math.min(1, q * 1.05); q = Math.max(0.42, q); if (Math.abs(q - v.quality) > 0.012) { v.quality = q; this.sharp(); } this.slow = this.fast = 0; } private t0 = 0;
+  requality() { const v = this.v3; v.shake = settings.shake / 10; v.setDetail(settings.quality === 0, settings.quality === 0 ? 0 : settings.quality === 1 && matchMedia('(pointer: coarse)').matches ? 1 : 2); v.quality = [0.6, 0.92, 1][settings.quality]; this.sharp(); this.t0 = 0; }
+  /** 3D pixels per page pixel: twice the ratio is four times the work, so it is capped well below what a phone screen reports */
+  private sharp() { this.v3.size(this.pw, this.ph, Math.min(this.dpr, settings.quality === 2 ? 2 : 1.5)); }
   /** Slanted television wipe in the channel colours. */
-  private curtain(fb: FB, k: number) {
-    void this.snap; const cols = [0xf0b020, 0xe04028, 0x28408c, 0x101830].map(rgb), run = W + 130;
-    for (let y = 0; y < H; y++) { const sk = (y - H / 2) * 0.35; if (k < 1) { const e = -90 + run * k - sk; fb.rect(0, y, e, 1, cols[3]); fb.rect(e, y, 14, 1, cols[2]); fb.rect(e + 14, y, 10, 1, cols[1]); fb.rect(e + 24, y, 8, 1, cols[0]); fb.rect(e + 32, y, 1, 1, INK); } else { const e = -90 + run * (k - 1) - sk; fb.rect(e + 32, y, W, 1, cols[3]); fb.rect(e + 18, y, 14, 1, cols[2]); fb.rect(e + 8, y, 10, 1, cols[1]); fb.rect(e, y, 8, 1, cols[0]); } }
-  }
+  private curtain(fb: FB, k: number) { if (settings.still) { fb.clear(0x0b1230, k < 1 ? k : 2 - k); return; } const w = fb.fr - fb.fl, h = fb.fb - fb.ft, sk = h * 0.18, run = w + 60 + sk * 2, e = fb.fl - 30 - sk + run * (k < 1 ? k : k - 1), P = (a: number, b: number, c: number) => fb.poly([a + sk, fb.ft, b + sk, fb.ft, b - sk, fb.fb, a - sk, fb.fb], rgb(c)); if (k < 1) { P(fb.fl - 90 - sk, e, 0x0b1230); P(e, e + 9, 0x28408c); P(e + 9, e + 16, 0xe04028); P(e + 16, e + 22, 0xffd21e); } else { P(e + 22, fb.fr + 90 + sk, 0x0b1230); P(e + 13, e + 22, 0x28408c); P(e + 6, e + 13, 0xe04028); P(e, e + 6, 0xffd21e); } }
 }

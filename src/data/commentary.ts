@@ -1,4 +1,5 @@
 import type { Rng } from '../core/rng';
+import { fill } from '../audio/script';
 // Two invented voices. B = Barnaby Crisp, a dry old pro. D = Dex Valentine, who has never knowingly under-reacted.
 export const VOICES = { B: 'BARNABY CRISP', D: 'DEX VALENTINE' } as const;
 // {b} batter  {w} bowler  {f} fielder  {s} score  {t} batting team  {n} number  {r} region  {k} km/h  {x} shot
@@ -419,8 +420,10 @@ for (const [k, t] of Object.entries(C)) LINES[k] = t.trim().split('\n').map(l =>
 export const lineCount = () => Object.values(LINES).reduce((a, l) => a + l.length, 0);
 export const LINE_KEYS = Object.keys(LINES);
 const recent: string[] = [];
-export function say(key: string, rng: Rng, v: Record<string, string | number> = {}): { v: 'B' | 'D'; s: string } | null {
-  const all = LINES[key]; if (!all) return null; const c = all.filter(l => !recent.includes(l.s)), l = rng.pick(c.length ? c : all);
-  recent.push(l.s); if (recent.length > 60) recent.shift();
-  return { v: l.v, s: l.s.replace(/\{(\w)\}/g, (_, k) => String(v[k] ?? '')) };
+export interface Said { v: 'B' | 'D'; /** as shown */ s: string; /** the recordings that make it up */ clips: string[] }
+/** Picks a line that has not been used lately, and fills in the blanks for the caption and for the voice. */
+export function say(key: string, rng: Rng, v: Record<string, string | number> = {}, has: (v: 'B' | 'D', c: string) => boolean = () => true): Said | null {
+  const all = LINES[key]; if (!all) return null; const made = all.map(l => ({ l, q: fill(key, l.s, v) })), ok = made.filter(m => m.q.clips.every(c => has(m.l.v, c))), pool = ok.length ? ok : made, c = pool.filter(m => !recent.includes(m.l.s)), m = rng.pick(c.length ? c : pool);
+  recent.push(m.l.s); if (recent.length > 60) recent.shift(); return { v: m.l.v, s: m.q.text, clips: m.q.clips };
 }
+export const ALL_LINES = Object.entries(LINES).flatMap(([key, l]) => l.map(q => ({ key, ...q })));

@@ -212,7 +212,7 @@ export class BallSim {
   private checkPad(): boolean {
     const b = this.ball, x = b.x * this.hand, z = b.z;
     const px = this.bat ? this.bat.padX : this.leavePad();
-    const r = z < 0.55 ? 0.105 : z < 0.85 ? 0.09 : 0;
+    const r = z < 0.55 ? 0.112 : z < 0.85 ? 0.095 : 0;
     const foot = this.bat?.shot.foot;
     const body = foot === 'k' ? 0 : 0.17;
     const bx = this.bat ? (this.bat.shot.face === 'h' && foot === 'b' ? this.bat.padX - 0.02 : this.bat.padX - 0.12) : -0.22;

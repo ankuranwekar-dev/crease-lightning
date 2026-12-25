@@ -5,4 +5,10 @@
 - If a change to the simulation is intended, regenerate `tests/golden.json` (see `tools/golden.ts`) and rerun `npm run physics` and `npm run calibrate od50 40 5`.
 - Match state changes only through `sim/rules.ts`. The renderer only reads the simulation.
 - World axes: origin at the striker's middle stump, +y to the bowler's stumps (20.12 m), +z up, +x to the bowler's left. Multiply x by the batter's hand to get off (+) and leg (-).
-- Never name the games that inspired this one, and never use a real player's name. No image or audio files, and no runtime dependencies.
+- Never name the games that inspired this one, and never use a real player's name. Record anything made by others in `THIRD_PARTY.md`; three.js is the only runtime dependency.
+- Poses are plain data in world metres (`src/art/poses.ts`), solved onto the skeleton in `src/three/skeleton.ts`. 3D objects live in a group turned so that simulation axes hold.
+- A new commentary line needs a recording: run `tools/audio/list.ts`, `speak.py`, then `pack.py`. A test fails if a line has no clip.
+- To look at the game without a screen: `node tools/stage/play.mjs steps.mjs outdir`.
+- Cameras are in `src/game/film.ts`. A camera reads the simulation, holds the ball in the picture and steps over people; `tests/film.test.ts` checks this. When the player must judge a run, the high field camera stays on.
+- Graphics follow `docs/art-direction-brief.md`. Take the picture set before and after a change: `node tools/stage/play.mjs tools/stage/gallery.mjs outdir`.
+- Models: Blender scripts write `.build3d/*.bin`; `tools/blender/web.py` turns them into `art/*.glb` and `public/3d/*.json`. Add new assets to `docs/asset-manifest.json`.
