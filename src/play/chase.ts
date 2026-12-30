@@ -56,14 +56,16 @@ export class ChaseScene extends MatchScene {
   /** true = this touch is used up */
   private touchDown(e: PointerEvent): boolean {
     if (this.paused || this.ended || this.asking) return true; if (this.phase === 'beats' && this.beatT > 0.25) { this.lastTap = performance.now(); this.endBeat(true); return true; } if (performance.now() - this.lastTap < 90) return true;
-    if (this.bowling) { if (this.phase === 'run') { this.evq.push({ act: 'A', down: true, t: e.timeStamp }); return true; } if (this.phase === 'pre') { const g = this.app.v3.ground(e.clientX / window.innerWidth, e.clientY / window.innerHeight); if (g) this.grab = { id: e.pointerId, g, x: this.aim.x, y: this.aim.y }; } return true; } return false;
+    if (this.bowling) { if (this.phase === 'live' && this.meterTap === null && this.gun < 0.45) { this.hud.say('Too late. Tap when the rings meet', 'low'); return true; } if (this.phase === 'run') { this.evq.push({ act: 'A', down: true, t: e.timeStamp }); return true; } if (this.phase === 'pre') { const g = this.app.v3.ground(e.clientX / window.innerWidth, e.clientY / window.innerHeight); if (g) this.grab = { id: e.pointerId, g, x: this.aim.x, y: this.aim.y }; } return true; } return false;
   }
   /** the target follows the finger, but from beside it, so that the finger does not cover it */
   private dragAim = (e: PointerEvent) => { const q = this.grab; if (!q || e.pointerId !== q.id || this.phase !== 'pre') return; const g = this.app.v3.ground(e.clientX / window.innerWidth, e.clientY / window.innerHeight); if (!g) return; this.aim.x = Math.max(-1.1, Math.min(1.1, q.x + g[0] - q.g[0])); this.aim.y = Math.max(0.4, Math.min(13, q.y + (g[1] - q.g[1]) * 0.8)); };
-  private dropAim = (e: PointerEvent) => { if (this.grab?.id === e.pointerId) this.grab = null; };
+  private dropAim = (e: PointerEvent) => { if (this.grab?.id !== e.pointerId) return; this.grab = null; if (this.phase === 'pre' && this.bowling) this.warnWide(); };
+  /** a ball aimed where the umpire will call it: say so before it is bowled */
+  private warnWide() { this.build(); const c = crossY(this.sim.path, 1.2), x = (c?.x ?? 0) * this.sim.hand; this.hud.say(x > 0.9 ? 'That is wide of the off stump: a wide' : x < -0.34 ? 'That goes down the leg side: a wide' : ''); }
   private move(d: number) { if (this.bowling || (this.phase !== 'pre' && this.phase !== 'run')) return; const n = Math.max(-0.3, Math.min(0.3, this.shift + d * 0.15 * this.sim.hand * this.heading)); if (Math.abs(n - this.shift) < 0.01) return; this.shift = n; sfx('step', 0.7); this.setup.shift = n; this.sim = new BallSim(this.setup); }
   private nextView() { if (this.phase === 'live' || this.ended) return; const from = this.home; if (this.bowling) me.bowlView = (me.bowlView + 1) % BOWL_VIEWS.length; else me.view = (me.view + 1) % VIEWS.length; keepMe(); sfx('move'); this.from = from; this.backT = headingOf(me.view) === this.heading && !settings.still && Math.abs(from.y - this.home.y) < 20 ? 0 : 1; this.hud.pop(this.bowling ? BOWL_VIEWS[me.bowlView] : VIEWS[me.view], '', 'info small'); }
-  private runIn() { if (this.phase !== 'pre' || !this.bowling) return; this.evq.push({ act: 'A', down: true, t: performance.now() }); this.preT = Math.max(this.preT, 0.21); }
+  private runIn() { if (this.phase !== 'pre' || !this.bowling) return; this.evq.push({ act: 'A', down: true, t: performance.now() }); this.preT = Math.max(this.preT, 0.21); this.grab = null; this.hud.say(this.bowled < 4 ? 'Tap when the rings meet' : ''); }
   private nextField() { if (this.phase !== 'pre' || !this.bowling) return; this.evq.push({ act: 'run', down: true, t: performance.now() }); }
   private nextSide() { if (this.phase !== 'pre' || !this.bowling) return; this.evq.push({ act: 'C', down: true, t: performance.now() }); }
   private pickType(i: number) { if (this.phase !== 'pre' || !this.bowling) return; this.vi = i; this.plan.variation = repertoire(this.setup.bowler)[i]; sfx('move'); this.build(); }
@@ -100,7 +102,7 @@ export class ChaseScene extends MatchScene {
     }
     this.pre();
   }
-  private ask(e: HTMLElement) { this.asking = true; this.hud.mode('end'); this.hud.open(e); } private answered() { this.asking = false; this.hud.close(); sfx('ok'); }
+  private ask(e: HTMLElement) { this.asking = true; this.hud.clearPop(); this.hud.say(''); this.hud.mode('end'); this.hud.open(e); } private answered() { this.asking = false; this.hud.close(); sfx('ok'); }
   private isOver() { const i = inn(this.m); if (this.match) return !!this.m.result; if (this.st.kind === 'sudden') return this.lost; return i.wkts >= this.st.wkts || i.balls >= this.st.balls || i.runs >= i.target!; } private lost = false;
   private signs() { const C = this.app.v3.world.city, n = Math.max(0, this.need), i = inn(this.m), chase = this.chasing || this.st.kind === 'sudden'; C.face(this.heading); C.write(String(chase ? n : i.runs), !chase ? 0x9fe6ff : this.bowling ? 0xffd84a : n <= this.left ? 0x8fffb0 : n > this.left * 2 ? 0xff7a5a : 0xffd84a); C.ribbon(chase ? (this.st.kind === 'sudden' ? `NEED ${n} THIS OVER` : `NEED ${n} FROM ${this.left}`) : `${teamById(this.m.cfg.teams[i.bat]).code} ${i.runs}-${i.wkts}`, this.charge >= 5 && this.batting ? 'FULLY CHARGED' : this.st.name.toUpperCase()); }
   pre() { const c = this.ch; this.from = c && c.heading === this.heading ? c.shot : null; this.backT = this.from ? 0 : 1; this.ch = null; this.power = null; this.aimAt = null; this.judged = false; this.line = []; this.hitT = -1; this.spark = null; this.grab = null; super.pre(); this.signs(); this.guide(); }

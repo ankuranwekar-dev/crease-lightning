@@ -31,7 +31,7 @@ export class Hud {
   /** a word that hits the middle of the screen */
   pop(big: string, small = '', cls = '') { const p = this.q('.pop'); p.innerHTML = ''; const e = el(`<div class="${cls}"><strong></strong><span></span></div>`); put(e.querySelector('strong'), big); put(e.querySelector('span'), small); p.appendChild(e); this.popT = performance.now(); }
   clearPop(after = 0) { if (this.popT && performance.now() - this.popT > after) { this.q('.pop').innerHTML = ''; this.popT = 0; } }
-  say(s: string, cls = '') { const p = this.q('.say'); put(p, s); p.className = 'say ' + cls; }
+  say(s: string, cls = '') { const p = this.q('.say'); put(p, s); p.className = 'say ' + cls; if (cls) { void p.offsetWidth; p.classList.add('brief'); } }
   power(k: number | null) { const i = this.q('.pw .bar i'); i.style.transform = `scaleX(${(k ?? 0).toFixed(3)})`; this.q('.pw').classList.toggle('air', (k ?? 0) > NOTCH); }
   charge(n: number, mult: number) { this.q('.pw .ch').className = 'ch n' + n + (n >= 5 ? ' full' : ''); [...this.root.querySelectorAll('.ch .bolt')].forEach((b, i) => b.classList.toggle('on', i < n)); put(this.q('.pw .ch em'), mult > 1 ? `×${mult}` : ''); }
   private type: (i: number) => void = () => { /* */ };

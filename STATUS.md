@@ -1,4 +1,15 @@
-# Status: v3.0.0
+# Status: v3.1.0
+
+Version 3.1 answers the first play-test of the arena.
+
+- **Picture:** the phone now draws at up to 2.4 times the page size (it was 1.4, and it kept changing during a ball). Edges are smoothed twice. The lawn is painted once and then read as a picture, so it no longer sparkles. Moving film grain and flashing lights are gone. The ball and the players are drawn between simulation steps (`src/game/smooth.ts`).
+- **Camera after a hit:** it never turns the field round, it holds the ball and the man who goes for it in one picture, and nobody appears or vanishes in plain sight (`src/play/cam.ts`).
+- **Fielding (simulation):** a man who lets the ball slip gets up and fetches it. Before, he was ruled out and a man far away ran over. A ball that stops in the field is always picked up. One of the 60 reference balls changed (`tests/golden.json`).
+- **Views:** behind the bat, off stump, leg stump, front on; two for bowling.
+- **Match:** bat and bowl, 2, 4, 6 or 10 overs, three levels. `npx tsx tools/chase.ts match 40` plays them. In two overs a regular thumb (40 ms spread) wins about 100%, 75% and 40%.
+- **Not checked yet:** a real phone in a hand.
+
+## v3.0.0
 
 Version 3.0 adds the arena (`src/play`, `src/three/city.ts`). It is the new home screen. The full matches are behind the Matches button.
 

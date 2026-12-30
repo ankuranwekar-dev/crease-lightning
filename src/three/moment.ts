@@ -12,12 +12,17 @@ export interface Actor { id: number; key: string; pose: Pose; p: Player | null; 
 export interface MomentOpts { t: number; signal?: P.Signal; signalT?: number; cheer?: number; appeal?: number; /** real seconds, for small idle movement */ idle?: number; /** where across the crease the batter is right now, while he is still moving */ shift?: number }
 const P2 = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** Which way a man throws himself: on along his run when he was running, else across the line of the ball. Never head first at the batter. */
+function across(F: Fielder, f: number): [number, number] {
+  if (f === 0 && F.y < 0) return [(Math.abs(F.vx) > 0.05 ? F.vx : F.x) < 0 ? -1 : 1, 0.12]; if (Math.hypot(F.vx, F.vy) > 0.5) return [F.vx, F.vy];
+  const x = F.x, y = F.y - 1.5, l = Math.hypot(x, y) || 1, px = y / l, py = -x / l, s = F.vx * px + F.vy * py < 0 || (F.vx === 0 && F.vy === 0 && f % 2) ? -1 : 1; return [px * s - (x / l) * 0.15, py * s - (y / l) * 0.15];
+}
 function fielder(sim: BallSim, F: Fielder, f: number, o: MomentOpts): [string, Pose] {
   const t = o.t, h = F.p.look.height, b = sim.ball, since = t - F.since, bp: V3 = [b.x, b.y, b.z], held = sim.holder === f;
   if (o.cheer !== undefined && F.state !== 'dive' && (f < 6 || held)) return held || f === 1 || f === 0 ? ['cheer', { ...P.cheerPose(F.x, F.y, F.face, h, o.cheer + f), handL: 'fist', handR: 'fist' }] : ['run', P.runPose(F.x, F.y, Math.atan2(-F.x, 4 - F.y), h, o.cheer * 4 + f, 3.5)];
   if (o.appeal !== undefined && /keeper|slip|short|silly/.test(F.pos)) return ['appeal', { ...P.appealPose(F.x, F.y, Math.atan2(-F.x, 22 - F.y), h, o.appeal), handL: 'open', handR: 'open' }];
   switch (F.state) {
-    case 'dive': return ['dive', { ...P.divePose(F.x, F.y, b.x - F.x || F.vx, b.y - F.y || F.vy || 0.1, h, Math.min(1, since / 0.35), held ? [F.x + Math.sin(F.face), F.y + Math.cos(F.face), 0.15] : bp), handL: 'cup', handR: 'cup' }];
+    case 'dive': return ['dive', { ...P.divePose(F.x, F.y, ...across(F, f), h, Math.min(1, since / 0.35), held ? [F.x + Math.sin(F.face), F.y + Math.cos(F.face), 0.15] : bp), handL: 'cup', handR: 'cup' }];
     case 'gather': return f === 0 && !sim.bat?.ball && F.y < 0 && since < 0.6 ? ['kgather', { ...P.keeperPose(F.x, F.y, 0, h, 0.8, [F.x, F.y + 0.35, 0.95]), handL: 'cup', handR: 'cup' }] : ['gather', { ...P.gatherPose(F.x, F.y, F.face, h, 0.25 + since * 1.4), handL: 'cup', handR: 'cup' }];
     case 'throw': return ['throw', { ...P.throwPose(F.x, F.y, F.face, h, Math.min(1, 0.55 + since * 2.2)) }];
     case 'catch': return ['catch', { ...P.catchPose(F.x, F.y, F.face, h, bp, since), handL: 'cup', handR: 'cup' }];

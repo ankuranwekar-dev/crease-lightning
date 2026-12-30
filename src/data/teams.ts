@@ -186,7 +186,7 @@ Vimukthi Ranasinghe|Br|-|6
 Sachith Bandaranayaka|Wr|Rfastmed|6
 Udara Kodikara|Kr|-|5
 Rukshan Pathirage|Ar|Lslw|5` },
-  { id: 'win', name: 'West Indies', code: 'WIN', style: 'Power and pace', home: 'coralbay', tone: [3, 3, 3], traits: { pace: 5, spin: -1, aggr: 13, bat: -1 },
+  { id: 'win', name: 'West Indies', code: 'WI', style: 'Power and pace', home: 'coralbay', tone: [3, 3, 3], traits: { pace: 5, spin: -1, aggr: 13, bat: -1 },
     kit: { shirt: 0x7a1230, shirt2: 0xf0b428, trouser: 0x7a1230, trim: 0xf0b428, cap: 0x7a1230, pattern: 'shoulder' }, squad: `
 Jermaine Alleyne|Bl|-|7
 Kadeem Prescod|Br|-|7

@@ -2,13 +2,13 @@
 
 A 3D cricket game for the browser with real ball physics, inspired by 90s console cricket. It works on a phone and on a laptop, and offline after the first visit.
 
-**The arena:** short chases at night, played with one finger. There is a new chase every day, a tower of fifty floors, and Sudden Death.
+**The arena:** play a match with one finger: 2, 4, 6 or 10 overs, easy, medium or hard. You bat and you bowl. There is also a new chase every day, a tower of fifty floors, and Sudden Death.
 
 **Full matches:** Quick Match (5, 10, 20 or 50 overs), Test Match (full or compact), World Cup (12 teams), Nets.
 
 ## The arena
 
-The camera stands behind the bat. A white ring closes on a gold ring where the ball will pitch.
+The camera button changes the view: behind the bat, off stump, leg stump or front on. A white ring closes on a gold ring where the ball will pitch. In every view the ball goes where your finger goes on the picture.
 
 | Do this | Result |
 |---|---|
@@ -19,6 +19,9 @@ The camera stands behind the bat. A white ring closes on a gold ring where the b
 | Tap | Block |
 | Arrow buttons | Move across the crease |
 
+**To bowl:** drag the gold ring to where the ball should pitch, choose the ball and the field, and press Bowl. Tap when the rings meet.
+
+- **Match:** each side has 3, 5, 7 or 10 wickets for 2, 4, 6 or 10 overs.
 - **Tonight's chase:** the same balls for everyone on the same date. You get three tries. Each day you play adds to your streak.
 - **The Tower:** fifty chases, each with three stars. Every fifth floor has a boss. The tower in the skyline lights up as you climb.
 - **Sudden Death:** one wicket. Each over asks for more runs.

@@ -49,5 +49,6 @@ Template: `create-game-assets` in [awesome-gamedev-agent-skills](https://github.
 - Dusk, not black night: a blue sky, a low amber glow, dark blue buildings with warm windows. The grass and the shirts are the brightest colours.
 - The world carries the score: drones write the runs needed, the LED ribbon repeats it, and the tower shows the player's progress. The interface stays small.
 - One yellow for everything the player should look at or press. Ice blue is the batter's own colour until he unlocks another.
-- The ball never leaves the picture. A hit ball has a tail in the colour of the bat.
+- A sharp, steady picture comes first: no moving grain, no flashing lights, no change of resolution during a ball.
+- The ball never leaves the picture, and after a hit the man who goes for it is in it too. A hit ball has a tail in the colour of the bat.
 - All scenery is made in code (`src/three/city.ts`) and invented. No building may resemble a real one.

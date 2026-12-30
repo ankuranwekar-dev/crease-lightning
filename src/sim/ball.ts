@@ -336,8 +336,8 @@ export class BallSim {
     let g1 = -1, g1t = 1e9, g1k = 0, g1d = false, g2 = -1, g2t = 1e9;
     for (let f = 0; f < this.fielders.length; f++) {
       const F = this.fielders[f];
-      if (F.state === 'dive' && this.t - F.since < 0.9) continue;
-      const react = Math.max(0, F.react - (elapsed > 0.3 ? F.react : 0));
+      // a man on the ground has to get up first; then the ball he let slip is usually still his
+      const down = this.down(F), react = down || Math.max(0, F.react - (elapsed > 0.3 ? F.react : 0));
       if (!this.bounced) { // a catch?
         let cm = -1, ck = 0, cd = false;
         for (let k = 1; k < Q.air && k < Q.n; k += k < 12 ? 1 : 2) {
@@ -363,7 +363,11 @@ export class BallSim {
     }
     if (bestC >= 0) { this.chaser = bestC; this.second = g1 === bestC ? g2 : g1; this.setMeet(bestCk, bestCd, true); }
     else if (g1 >= 0) { this.chaser = g1; this.second = g2; this.setMeet(g1k, g1d, false); }
-    else { // nobody cuts it off before the rope: nearest man chases in hope
+    else if (inRope(this.s.ground, Q.x[Q.n - 1], Q.y[Q.n - 1], 0.4)) { // it stops in the field before anybody is there: the first man to the place picks it up
+      let bt = 1e9; const e = Q.n - 1; this.second = -1;
+      this.fielders.forEach((F, f) => { const down = this.down(F), t = this.reach(f, dhypot(Q.x[e] - F.x, Q.y[e] - F.y), down || (elapsed > 0.3 ? 0 : F.react)).t; if (t < bt) { bt = t; this.chaser = f; } });
+      this.setMeet(e, false, false); this.meetT = Math.max(this.meetT, this.predT + bt, this.t + 0.1);
+    } else { // nobody cuts it off before the rope: nearest man chases in hope
       let bd = 1e9; const e = Q.n - 1;
       this.fielders.forEach((F, f) => { if (f < 2) return; const d = dhypot(Q.x[e] - F.x, Q.y[e] - F.y); if (d < bd) { bd = d; this.chaser = f; } });
       this.second = -1; this.setMeet(e, false, false); this.meetT = 1e9;
@@ -373,7 +377,7 @@ export class BallSim {
   private reach(f: number, d: number, react: number) {
     const F = this.fielders[f], n = reachTime(F.p, d, react, dhypot(F.vx, F.vy));
     if (f === 1 && this.t - this.liveT < 0.8) return { t: n.t + (d < 0.6 ? 0.12 : 0.3), dive: n.dive }; // still in his follow-through
-    if (f !== 0 || this.t - this.liveT > 0.6) return n;
+    if (f !== 0 || this.t - this.liveT > 0.6 || F.state === 'dive') return n;
     if (!this.bat?.ball && !this.hitPad) { // the keeper has watched it all the way from the hand
       if (d < 1.0) return { t: 0.02, dive: false };
       if (d < 1.5) return { t: 0.05, dive: false };
@@ -381,6 +385,8 @@ export class BallSim {
     }
     return d < 0.32 ? { t: 0.03 + 0.1 * d, dive: false } : n; // gloves already behind the line for a thin edge
   }
+  /** seconds until a man who has thrown himself down is on his feet again */
+  private down(F: Fielder) { return F.state === 'dive' ? Math.max(0, 0.9 - (this.t - F.since)) + 0.15 : 0; }
   private setMeet(k: number, dive: boolean, air: boolean) {
     const Q = this.pred!; this.meet = { x: Q.x[k], y: Q.y[k], z: Q.z[k], dive, air }; this.meetT = this.predT + k * Q.dt;
   }

@@ -21,21 +21,26 @@ export function stance(view: number, hand: number, tall: boolean, spin = false):
 export function mark(view: number, tall: boolean): Shot { const E = { exact: true, ball: 2.8 }; return view === 1 ? (tall ? { x: 0, y: 40, z: 13, tx: 0, ty: 5.5, tz: 0, fov: 19, ...E } : { x: 0, y: 42, z: 12, tx: 0, ty: 6.5, tz: 0, fov: 14.5, ...E }) : tall ? { x: 0.35, y: 37.5, z: 5.6, tx: 0, ty: 4.4, tz: 0.35, fov: 18, ...E } : { x: 0.35, y: 38.5, z: 5.2, tx: 0, ty: 5.2, tz: 0.75, fov: 12.5, ...E }; }
 
 /** Turn just enough that a point is inside the middle part of the picture: less room sideways on a phone that stands up, more up and down. */
-export function hold(s: Shot, p: [number, number, number], asp: number, X = 0.6, Y = 0.7): Shot {
+export function hold(s: Shot, p: [number, number, number], asp: number, X = 0.76, Y = 0.76): Shot {
   const q = inPicture(s, p, asp); if (!q) return keep(s, p, 0.1); const v = Math.tan((s.fov * Math.PI) / 360), over = (a: number, m: number, t: number) => (Math.abs(a) <= m ? 0 : Math.atan(a * t) - Math.atan(Math.sign(a) * m * t)), yaw = over(q[0], X, v * asp), pit = over(q[1], Y, v); if (!yaw && !pit) return s;
   const dx = s.tx - s.x, dy = s.ty - s.y, h = Math.hypot(dx, dy), L = Math.hypot(h, s.tz - s.z), a = Math.atan2(dx, dy) + yaw / Math.max(0.35, Math.cos(Math.atan2(s.tz - s.z, h))), e = Math.max(-1.4, Math.min(1.4, Math.atan2(s.tz - s.z, h) + pit)); return { ...s, tx: s.x + Math.sin(a) * Math.cos(e) * L, ty: s.y + Math.cos(a) * Math.cos(e) * L, tz: s.z + Math.sin(e) * L };
 }
 /** The camera that goes after a hit ball. The rule: it never turns the field round. Off side stays on the side where it was when the ball
  *  was hit, so the eye never has to work out where it is. It may swing up to 48 degrees; a ball that goes behind the camera is watched from above. */
 export class Chaser {
-  shot: Shot; private a: number | null = null; private over = false; private k = 0; private far = 0; private base = 0;
+  shot: Shot; private a: number | null = null; private over = false; private k = 0; private far = 0; private base = 0; private near: [number, number] | null = null;
   constructor(readonly from: Shot, readonly tall: boolean, readonly asp = tall ? 393 / 852 : 852 / 393, readonly heading: 1 | -1 = 1) { this.shot = from; }
   update(sim: BallSim, dt: number, at?: [number, number, number]) {
     const b = sim.ball, B = at ?? [b.x, b.y, b.z], g = sim.s.ground, H = this.heading;
     if (this.a === null) { const F = fateOf(sim), l = Math.hypot(F.x, F.y - 1.5), v = Math.hypot(b.vx, b.vy) || 1, x = l > 4 ? F.x / l : b.vx / v, y = l > 4 ? (F.y - 1.5) / l : b.vy / v, a = Math.atan2(x * H, y * H); this.over = Math.abs(a) > 1.75; this.a = this.over ? 0 : Math.max(-0.84, Math.min(0.84, a)); this.base = H === 1 ? 0 : Math.PI; }
     this.k = Math.min(1, this.k + dt / (this.over ? 1.0 : 0.85)); const r = Math.hypot(B[0], B[1] - 1.5), aim = Math.min(r, Math.max(g.rx, g.ry) + 6); this.far += (aim - this.far) * ease(aim > this.far ? 3.2 : 1.4, dt);
-    const c = this.base + this.a, cx = Math.sin(c), cy = Math.cos(c), R = this.over ? 11 + this.far * 0.16 : 8 + this.far * 0.48, z = (this.over ? 9 + this.far * 0.24 : 3.6 + Math.min(11, this.far * 0.17)) + Math.min(9, B[2] * 0.28); let px = B[0] - cx * R, py = B[1] - cy * R; const lim = this.over ? -7 : 2, q = Math.hypot(px / (g.rx - lim), (py - CY) / (g.ry - lim)); if (q > 1) { px /= q; py = CY + (py - CY) / q; }
-    const F = sim.chaser >= 0 ? sim.fielders[sim.chaser] : null, gap = F ? Math.hypot(F.x - B[0], F.y - B[1]) : 1, w = F && sim.phase !== 'held' ? Math.min(0.3, (this.tall ? 1.6 : 4.5) / Math.max(1, gap)) : 0, tx = B[0] + (F ? (F.x - B[0]) * w : 0), ty = B[1] + (F ? (F.y - B[1]) * w : 0), tz = Math.max(0.6, B[2] * 0.74), D = Math.hypot(tx - px, ty - py, tz - z), high = this.tall ? 13 + B[2] * 0.42 : 8.4 + B[2] * 0.3, fov = Math.max(this.tall ? 24 : 15, Math.min(this.tall ? 62 : 46, (2 * Math.atan(high / D) * 180) / Math.PI));
+    // The ball and the man who goes for it, together: look between them, and open the lens or step back until both fit. An empty lawn tells the player nothing.
+    const F = sim.chaser >= 0 ? sim.fielders[sim.chaser] : null; let ox = F ? F.x - B[0] : 0, oy = F ? F.y - B[1] : 0; const cap = Math.min(1, 23 / Math.max(1, Math.hypot(ox, oy))); ox *= cap; oy *= cap;
+    const quick = ease(this.near === null ? 60 : 3, dt); this.near ??= [ox, oy]; this.near[0] += (ox - this.near[0]) * quick; this.near[1] += (oy - this.near[1]) * quick;
+    const c = this.base + this.a, cx = Math.sin(c), cy = Math.cos(c), [nx, ny] = this.near, side = Math.abs(nx * cy - ny * cx), deep = Math.abs(nx * cx + ny * cy), up = Math.max(0, B[2]), w = 0.52, tx = B[0] + nx * w, ty = B[1] + ny * w, tz = Math.max(0.6, up * 0.42);
+    const tall = this.tall, room = Math.max(tall ? 27 : 16, (side * 1.22 + 6) / this.asp, deep * 0.62 + up * 1.15 + 11), max = tall ? 66 : 48, need = room / 2 / Math.tan((max * Math.PI) / 360);
+    let R = Math.max(this.over ? 11 + this.far * 0.16 : 8 + this.far * 0.48, need * 0.86), px = tx - cx * R, py = ty - cy * R, z = (this.over ? 9 + this.far * 0.24 : 3.6 + Math.min(11, this.far * 0.17)) + up * 0.42;
+    const lim = this.over ? -7 : 2, q = Math.hypot(px / (g.rx - lim), (py - CY) / (g.ry - lim)); if (q > 1) { px /= q; py = CY + (py - CY) / q; } R = Math.hypot(tx - px, ty - py); z = Math.max(z, tz + Math.sqrt(Math.max(0, need * need - R * R))); const D = Math.hypot(R, tz - z), fov = Math.max(tall ? 26 : 16, Math.min(max, (2 * Math.atan(room / 2 / D) * 180) / Math.PI));
     const want: Shot = { x: px, y: py, z, tx, ty, tz, fov, exact: true, ball: 4.4 }, e = smooth(0, 1, this.k); this.shot = e >= 1 ? want : { ...blend(this.from, want, e), exact: true, ball: 3.2 }; this.shot = hold(this.shot, B, this.asp); // whatever else happens, the ball stays in the picture
   }
 }

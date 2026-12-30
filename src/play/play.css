@@ -82,3 +82,7 @@
 @media (prefers-reduced-motion: reduce) { .play *, .homes * { animation-duration: .01s !important; transition-duration: .01s !important; } }
 /* tablets and laptops: the same design, larger */
 @media (orientation: landscape) and (min-height: 620px) { .play, .homes { zoom: 1.35; } } @media (orientation: landscape) and (min-height: 980px) { .play, .homes { zoom: 1.7; } } @media (orientation: portrait) and (min-width: 600px) { .play, .homes { zoom: 1.45; } }
+
+/* a verdict is read once and goes; a hint stays */
+.say.brief { animation: brief 1.7s ease-in both; } @keyframes brief { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
+.play .card .inn header { position: static; inset: auto; width: auto; max-width: none; margin: 0; padding: 0; }
