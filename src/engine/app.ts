@@ -1,7 +1,7 @@
 import { FB, H, rgb, W } from './fb';
 import { clearTextCache } from './font';
 import type { View3 } from '../three/view';
-import { settings } from './store';
+import { saveSettings, settings } from './store';
 import { audioReady, setVolumes, sfx, unlock, vol } from '../audio/audio';
 
 export type Act = 'up' | 'down' | 'left' | 'right' | 'A' | 'B' | 'C' | 'run' | 'back' | 'pause' | 'replay' | 'cam';
@@ -13,6 +13,7 @@ interface Hot { x: number; y: number; w: number; h: number; f: (x: number) => vo
 export abstract class Scene {
   app!: App; t = 0; hot: Hot[] = [];
   enter() { /* */ } leave() { /* */ }
+  /** nothing is moving that matters: the picture may change size now */ get calm() { return true; }
   /** another scene has been put on top, or taken away again */ veil(_on: boolean) { /* */ }
   /** the page has gone to the background */ hide() { /* */ }
   update(_dt: number, _now: number) { /* */ }
@@ -38,7 +39,7 @@ const PAD: [number, Act][] = [[0, 'A'], [1, 'B'], [2, 'C'], [3, 'run'], [5, 'run
 export class App {
   fb: FB; stack: Scene[] = []; held = new Set<Act>(); fps = 60; frames = 0; private wipe = 0; private next: (() => void) | null = null;
   private cv: HTMLCanvasElement; readonly glc: HTMLCanvasElement; private last = 0; private view = { x: 0, y: 0, s: 1 }; private btn: Record<string, HTMLElement> = {}; private padState: boolean[] = []; private lab = ''; touchUI = false; scale = 1; /** next key press goes here instead (key set-up) */ capture: ((code: string) => void) | null = null; errors: string[] = [];
-  /** menu backdrop, set by the menus */ backdrop: (v: View3, dt: number) => void = () => { /* */ }; private org = { x: 0, y: 0 }; private dpr = 1; private slow = 0; private fast = 0; private pw = 1; private ph = 1;
+  /** menu backdrop, set by the menus */ backdrop: (v: View3, dt: number) => void = () => { /* */ }; private org = { x: 0, y: 0 }; private dpr = 1; private pw = 1; private ph = 1;
   constructor(readonly root: HTMLElement, readonly v3: View3) {
     this.glc = v3.canvas; this.glc.id = 'gl'; root.appendChild(this.glc); this.cv = document.createElement('canvas'); this.cv.id = 'tv'; this.fb = new FB(this.cv); root.appendChild(this.cv); this.controls(); this.listen(); this.layout(); document.fonts?.addEventListener?.('loadingdone', () => clearTextCache());
     window.addEventListener('resize', () => this.layout()); window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
@@ -113,11 +114,17 @@ export class App {
     const p = this.top?.pads(); if (p) { if (this.root.classList.contains('menus') === this.top!.padded) this.root.classList.toggle('menus', !this.top!.padded); const key = Object.values(p).join('|'); if (key !== this.lab) { this.lab = key; this.root.classList.toggle('watch', p.A === 'SKIP'); for (const k of ['A', 'B', 'C', 'run', 'back'] as const) { const e = this.btn[k]; e.firstElementChild!.textContent = p[k]; e.classList.toggle('off', !p[k]); } } }
   }
   private render(fb: FB, dt: number) { const s = this.top; if (!s) return; s.hot = []; s.picture(this.v3, dt); fb.clip(); s.draw(fb); fb.clip(); }
-  /** If the device cannot keep up, draw the 3D picture at a lower resolution; if it has time to spare, raise it. */
-  private pace(dt: number) { if (settings.quality !== 1 || dt <= 0 || dt > 0.09 || this.t0++ < 90) return; if (dt > 1 / 46) this.slow++; else if (dt < 1 / 56) this.fast++; if (this.slow + this.fast < 75) return; const v = this.v3; let q = v.quality; if (this.slow > 28) { if (q < 0.87 && v.lens.level === 2) v.setDetail(v.low, 1); else if (q < 0.8 && !v.low) v.setDetail(true, v.lens.level); else q *= 0.86; } else if (this.slow < 3) q = Math.min(1, q * 1.05); q = Math.max(0.42, q); if (Math.abs(q - v.quality) > 0.012) { v.quality = q; this.sharp(); } this.slow = this.fast = 0; } private t0 = 0;
-  requality() { const v = this.v3; v.shake = settings.shake / 10; v.setDetail(settings.quality === 0, settings.quality === 0 ? 0 : settings.quality === 1 && matchMedia('(pointer: coarse)').matches ? 1 : 2); v.quality = [0.6, 0.92, 1][settings.quality]; this.sharp(); this.t0 = 0; }
-  /** 3D pixels per page pixel: twice the ratio is four times the work, so it is capped well below what a phone screen reports */
-  private sharp() { this.v3.size(this.pw, this.ph, Math.min(this.dpr, settings.quality === 2 ? 2 : 1.5)); }
+  /** How sharp, and with how much light work. The device starts at the top (or where it settled last time) and only ever steps down, once,
+   *  between balls. It used to hunt up and down in the middle of a ball, and each change of size was a visible jolt. */
+  private static readonly RUNG = { phone: [2.4, 2, 1.7, 1.4], big: [2, 1.75, 1.5, 1.2] }; private dts: number[] = []; private before = 0; private stuck = false; private due = false;
+  private pace(dt: number) {
+    if (settings.quality !== 1 || this.stuck || dt <= 0 || document.hidden) return; if (this.t0++ < 40) return; if (dt < 0.09) this.dts.push(dt); if (this.dts.length >= 150) { const d = this.dts.sort((a, b) => a - b), mid = d[75], most = d[120]; this.dts = []; this.due = mid > 1 / 50 || most > 1 / 40; if (this.due && this.before && mid > this.before * 0.93) { /* stepping down did not help: the browser itself holds the rate (a phone saving power, a busy page) */ this.stuck = true; this.due = false; settings.rung = Math.max(0, settings.rung - 1); saveSettings(); this.want = settings.rung; this.go = true; } else if (this.due) this.before = mid; }
+    if ((this.due || this.go) && (this.top?.calm ?? true)) { if (this.due) { if (settings.rung >= 3) { this.stuck = true; this.due = false; return; } settings.rung++; saveSettings(); } this.due = this.go = false; this.apply(); this.t0 = 0; this.dts = []; }
+  } private t0 = 0; private go = false; private want = 0;
+  private apply() { const v = this.v3, q = settings.quality, phone = matchMedia('(pointer: coarse)').matches, r = q === 0 ? 3 : q === 2 ? 0 : settings.rung; void this.want; v.lens.cheap = r > 2; v.setDetail(r > 1, q === 0 ? 1 : phone ? (q === 2 ? 2 : 1) : r > 0 ? 1 : 2); v.quality = 1; this.sharp(); }
+  requality() { this.v3.shake = settings.shake / 10; this.stuck = false; this.before = 0; this.apply(); this.t0 = 0; }
+  /** 3D pixels per page pixel */
+  private sharp() { const phone = matchMedia('(pointer: coarse)').matches, r = settings.quality === 0 ? 3 : settings.quality === 2 ? 0 : settings.rung; this.v3.size(this.pw, this.ph, Math.min(Math.max(1, window.devicePixelRatio || 1), App.RUNG[phone ? 'phone' : 'big'][r])); }
   /** Slanted television wipe in the channel colours. */
   private curtain(fb: FB, k: number) { if (settings.still) { fb.clear(0x0b1230, k < 1 ? k : 2 - k); return; } const w = fb.fr - fb.fl, h = fb.fb - fb.ft, sk = h * 0.18, run = w + 60 + sk * 2, e = fb.fl - 30 - sk + run * (k < 1 ? k : k - 1), P = (a: number, b: number, c: number) => fb.poly([a + sk, fb.ft, b + sk, fb.ft, b - sk, fb.fb, a - sk, fb.fb], rgb(c)); if (k < 1) { P(fb.fl - 90 - sk, e, 0x0b1230); P(e, e + 9, 0x28408c); P(e + 9, e + 16, 0xe04028); P(e + 16, e + 22, 0xffd21e); } else { P(e + 22, fb.fr + 90 + sk, 0x0b1230); P(e + 13, e + 22, 0x28408c); P(e + 6, e + 13, 0xe04028); P(e, e + 6, 0xffd21e); } }
 }

@@ -1,10 +1,12 @@
 // Plays the arena's stages without a picture, with thumbs of different quality. npx tsx tools/chase.ts [games per floor]
 import { Rng } from '../src/core/rng';
 import { BallSim } from '../src/sim/ball';
-import { aiPlan, setupBall, startOver } from '../src/sim/match';
-import { applyMut, canBowl, inn } from '../src/sim/rules';
+import { aggression, aiPlan, bowlersOf, chooseBowler, setupBall, startOver } from '../src/sim/match';
+import { isSpin, repertoire } from '../src/sim/bowling';
+import { playerById } from '../src/data/teams';
+import { applyMut, canBowl, inn, startNextMut } from '../src/sim/rules';
 import { gameSpeed } from '../src/engine/store';
-import { ASSIST, SIGHT, attackOf, daily, dayKey, floor, parOver, Stage, stageMatch, sudden } from '../src/play/stages';
+import { ASSIST, goHard, MATCH_ASSIST, MATCH_SIGHT, matchStage, SIGHT, attackOf, daily, dayKey, floor, parOver, Stage, stageMatch, sudden } from '../src/play/stages';
 export interface Thumb { name: string; ms: number; aim: number; wit: number }
 export const THUMBS: Thumb[] = [{ name: 'beginner', ms: 62, aim: 16, wit: 0.35 }, { name: 'regular', ms: 40, aim: 11, wit: 0.7 }, { name: 'sharp', ms: 24, aim: 7, wit: 0.95 }];
 /** What a person would try: a direction the ball allows, away from the men he can see on the map. */
@@ -24,7 +26,20 @@ export function game(st: Stage, T: Thumb, seed: number, team = 'ind') {
   }
   const won = !sd && i.runs >= i.target!; return { won, runs, balls: i.balls, wkts: i.wkts, overs: over - 1, stars: won ? 1 + (i.wkts ? 0 : 1) + (st.balls - i.balls >= st.spare ? 1 : 0) : 0 };
 }
-if (process.argv[1]?.includes('chase')) {
+/** a whole match: the thumb bats and bowls, the computer does the rest */
+export function match(level: 0 | 1 | 2, overs: number, T: Thumb, seed: number, batFirst = true, me = 'ind') {
+  const st = matchStage(level, overs, batFirst, seed, me), L = stageMatch(st, me), r = new Rng(seed, 77), m = L.m; let guard = 0;
+  while (!m.result && guard++ < 900) {
+    const i = inn(m); if (i.done) { startNextMut(m); continue; } const bat = i.bat === 0; if (!i.bowler) { startOver(L, bat ? chooseBowler(L, r) : (bowlersOf(m.xi[0]).filter(p => canBowl(m, p.id))[r.int(0, 2)] ?? bowlersOf(m.xi[0]).find(p => canBowl(m, p.id))!).id); }
+    const c = inn(m), chase = c.target !== null, left = st.balls - c.balls, need = chase ? c.target! - c.runs : left * 2.2, bw = playerById(c.bowler!), h = playerById(c.on[0]).bat; let s: BallSim;
+    if (bat) { const s0 = setupBall(L, { autoRun: true, aggr: 0.75 }); s0.assist = MATCH_ASSIST[level]; s0.sight = MATCH_SIGHT[level]; if (chase && left === 1) s0.must = need; s = new BallSim(s0); const q = choose(s, need, left, st.wkts - c.wkts, r, T), at = s.tPlay - 0.12 + (r.gauss(0, T.ms) / 1000) * gameSpeed(level); s.input({ tick: Math.max(1, Math.round(at * 240)), kind: 'shot', btn: q.btn, aim: Math.round(q.aim + r.gauss(0, T.aim)), pow: q.pow }); }
+    else { const spin = isSpin(bw.bowl), rep = repertoire(bw), k = [1.9, 1.5, 1.2][level], w = (0.026 + 0.03 * (bw.r.acc / 100)) * [1.35, 1.1, 0.9][level] * k, d = (r.gauss(0, T.ms) / 1000) * 0.85, meter = d < -w * 1.15 ? Math.max(-1, (d + w * 1.15) / 0.24) : d > w * 0.85 ? Math.min(1, (d - w * 0.85) / 0.075) : 0; const late = left < 8 && !spin; s = new BallSim(setupBall(L, { preset: 'balanced', aggr: goHard(level, overs, aggression(m)), plan: { variation: rep[r.chance(0.5) ? 0 : r.int(0, rep.length - 1)], x: (spin ? 0.2 : late ? 0.05 : 0.3) * h + r.gauss(0, 0.05), y: (spin ? 4.3 : late && r.chance(0.6) ? 1.3 : 6.9) + r.gauss(0, 0.3), over: true, meter } })); }
+    applyMut(m, s.runToEnd());
+  }
+  const [a, b] = m.innings.map(q => q); return { won: m.result?.winner === 0, tie: m.result?.winner === null, me: (a.bat === 0 ? a : b), them: (a.bat === 0 ? b : a) };
+}
+if (process.argv[2] === 'match') { const N = Number(process.argv[3] ?? 60); for (const o of [2, 4, 6, 10]) for (const l of [0, 1, 2] as const) console.log(`${o} overs level ${l}`.padEnd(18), THUMBS.map(T => { const G = Array.from({ length: N }, (_, k) => match(l, o, T, 900 + k * 17, k % 2 === 0)), av = (f: (g: (typeof G)[0]) => number) => G.reduce((x, g) => x + f(g), 0) / N; return `${T.name} ${Math.round(av(g => (g.won ? 100 : 0)))}%  ${av(g => g.me.runs).toFixed(0)}/${av(g => g.me.wkts).toFixed(1)} v ${av(g => g.them.runs).toFixed(0)}/${av(g => g.them.wkts).toFixed(1)}`; }).join('   ')); }
+else if (process.argv[1]?.includes('chase')) {
   const N = Number(process.argv[2] ?? 60), pc = (x: number) => String(Math.round(x * 100)).padStart(3) + '%';
   console.log('floor  ask            ' + THUMBS.map(t => t.name.padEnd(20)).join('')); for (const n of [1, 2, 3, 4, 5, 7, 10, 14, 15, 18, 20, 25, 28, 30, 34, 35, 40, 45, 48, 50]) { const st = floor(n); console.log(`${String(n).padStart(3)}  ${st.need} from ${st.balls}`.padEnd(18), `d${st.difficulty}`, THUMBS.map(T => { const G = Array.from({ length: N }, (_, k) => game(floor(n, k + 1), T, 70001 + n * 977 + k * 131)); return (pc(G.filter(g => g.won).length / N) + ' ' + (G.reduce((a, g) => a + g.stars, 0) / N).toFixed(1) + '* ' + (G.reduce((a, g) => a + g.runs, 0) / G.reduce((a, g) => a + g.balls, 0)).toFixed(2)).padEnd(20); }).join('')); }
   const d0 = new Date(2026, 11, 28); console.log('daily'); for (let k = 0; k < 14; k++) { const st = daily(dayKey(new Date(2026, 11, d0.getDate() + k))); console.log(st.name.padEnd(18), `${st.need} from ${st.balls} ${st.attack} ${st.pitch} ${st.field}`.padEnd(34), THUMBS.map(T => pc(Array.from({ length: N }, (_, j) => game(st, { ...T }, st.seed + j)).filter(g => g.won).length / N)).join('  ')); }

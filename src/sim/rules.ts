@@ -25,7 +25,7 @@ export interface MatchState {
   totalBalls: number; canFollowOn: boolean; phase: 'play' | 'change' | 'stumps' | 'over';
 }
 const card = (id: string): BatCard => ({ id, r: 0, b: 0, f4: 0, f6: 0, out: null, in: false });
-export const WKTS = (m: MatchState) => (m.cfg.superOver ? 2 : 10);
+export const WKTS = (m: MatchState) => (m.cfg.superOver ? 2 : m.cfg.wickets ?? 10);
 
 export function newInnings(m: MatchState, bat: 0 | 1, target: number | null, followOn = false): Innings {
   const order = m.xi[bat], bats: Record<string, BatCard> = {};

@@ -2,8 +2,8 @@ import { load, save } from '../engine/store';
 import { dayBefore, dayKey, FLOORS } from './stages';
 // What the player keeps: floors and stars, the daily streak, records, volts and the bats they unlock.
 export interface Run { won: boolean; runs: number; wkts: number; used: number; left: number; stars: number; volts: number; marks: string[] }
-export interface Progress { v: 1; team: string; volts: number; floors: Record<number, { s: number; b: number }>; days: Record<string, { tries: number; best: Run | null }>; streak: { n: number; last: string; max: number }; sudden: { runs: number; overs: number }; bat: number; sixes: number; games: number; taught: boolean }
-const fresh = (): Progress => ({ v: 1, team: 'ind', volts: 0, floors: {}, days: {}, streak: { n: 0, last: '', max: 0 }, sudden: { runs: 0, overs: 0 }, bat: 0, sixes: 0, games: 0, taught: false });
+export interface Progress { v: 1; /** matches by level and length, such as '0-2' */ matches: Record<string, { w: number; l: number; best: number }>; pick: { level: 0 | 1 | 2; overs: number; bat: boolean }; view: number; bowlView: number; team: string; volts: number; floors: Record<number, { s: number; b: number }>; days: Record<string, { tries: number; best: Run | null }>; streak: { n: number; last: string; max: number }; sudden: { runs: number; overs: number }; bat: number; sixes: number; games: number; taught: boolean }
+const fresh = (): Progress => ({ v: 1, matches: {}, pick: { level: 0, overs: 2, bat: true }, view: 0, bowlView: 0, team: 'ind', volts: 0, floors: {}, days: {}, streak: { n: 0, last: '', max: 0 }, sudden: { runs: 0, overs: 0 }, bat: 0, sixes: 0, games: 0, taught: false });
 export const me: Progress = { ...fresh(), ...(load<Partial<Progress>>('arena') ?? {}) };
 export const keepMe = () => save('arena', me);
 export const TRIES = 3;
@@ -20,10 +20,11 @@ export const today = (k = dayKey()) => me.days[k] ?? { tries: 0, best: null };
 export const streakNow = (k = dayKey()) => (me.streak.last === k || me.streak.last === dayBefore(k) ? me.streak.n : 0);
 const better = (a: Run, b: Run | null) => !b || Number(a.won) > Number(b.won) || (a.won === b.won && a.volts > b.volts);
 /** Write a finished stage down. Says what was new about it. */
-export function record(kind: 'daily' | 'tower' | 'sudden', r: Run, o: { floor?: number; day?: string; overs?: number } = {}): { best: boolean; bat: Bat | null; streak: boolean } {
+export function record(kind: 'daily' | 'tower' | 'sudden' | 'match', r: Run, o: { floor?: number; day?: string; overs?: number; match?: string } = {}): { best: boolean; bat: Bat | null; streak: boolean } {
   const had = me.volts; me.volts += r.volts; me.games++; me.sixes += r.marks.filter(m => m === '6').length; let best = false, streak = false;
   if (kind === 'tower' && o.floor) { const f = me.floors[o.floor]; best = r.won && (!f || r.stars > f.s || r.volts > f.b); if (r.won) me.floors[o.floor] = { s: Math.max(f?.s ?? 0, r.stars), b: Math.max(f?.b ?? 0, r.volts) }; }
   else if (kind === 'daily') { const k = o.day ?? dayKey(), d = today(k); best = better(r, d.best); me.days[k] = { tries: d.tries + 1, best: best ? r : d.best }; if (me.streak.last !== k) { me.streak.n = me.streak.last === dayBefore(k) ? me.streak.n + 1 : 1; me.streak.last = k; me.streak.max = Math.max(me.streak.max, me.streak.n); streak = true; } const old = Object.keys(me.days).sort(); while (old.length > 40) delete me.days[old.shift()!]; }
+  else if (kind === 'match') { const k = o.match!, q = me.matches[k] ?? { w: 0, l: 0, best: 0 }; best = r.runs > q.best && q.best > 0; me.matches[k] = { w: q.w + (r.won ? 1 : 0), l: q.l + (r.won ? 0 : 1), best: Math.max(q.best, r.runs) }; }
   else { best = r.runs > me.sudden.runs; if (best) me.sudden = { runs: r.runs, overs: o.overs ?? 0 }; }
   keepMe(); return { best, streak, bat: BATS.find(b => b.at > had && b.at <= me.volts) ?? null };
 }

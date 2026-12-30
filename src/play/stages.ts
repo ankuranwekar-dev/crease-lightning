@@ -9,7 +9,7 @@ import { startNextMut } from '../sim/rules';
 // What there is to play in the arena: one chase a day, fifty floors of a tower, and one that only ends when you are out.
 export type Attack = 'pace' | 'spin' | 'mixed' | 'quick' | 'wrist';
 export interface Stage {
-  kind: 'daily' | 'tower' | 'sudden'; id: string; name: string; line: string; op: string; need: number; balls: number; wkts: number;
+  kind: 'daily' | 'tower' | 'sudden' | 'match'; /** a match: how long, and whether the player bats first */ overs?: number; batFirst?: boolean; id: string; name: string; line: string; op: string; need: number; balls: number; wkts: number;
   attack: Attack; pitch: PitchType; difficulty: Difficulty; field: Preset; deep: number; seed: number; /** balls to spare for the third star */ spare: number; floor?: number; boss?: string;
 }
 export const FLOORS = 50;
@@ -44,6 +44,14 @@ export function daily(key = dayKey()): Stage {
 }
 export function sudden(seed: number): Stage { const r = new Rng(seed, 5); return { kind: 'sudden', id: 's', name: 'Sudden Death', line: 'One wicket. Each over asks for more', op: r.pick(TEAMS).id, need: parOver(1), balls: 6, wkts: 1, attack: 'mixed', pitch: r.pick(['flat', 'flat', 'cracked'] as PitchType[]), difficulty: 0, field: 'balanced', deep: 3, seed, spare: 0 }; }
 
+// --- a match: both sides bat, both sides bowl ---------------------------------------------------------------------------------
+export const OVERS = [2, 4, 6, 10] as const; export const LEVELS = ['Easy', 'Medium', 'Hard'] as const;
+export const wicketsFor = (overs: number) => ({ 2: 3, 4: 5, 6: 7 })[overs] ?? 10;
+/** what the arena gives a batter in a match, by level: timing help and sight of the line */ export const MATCH_ASSIST = [0.52, 0.72, 0.9], MATCH_SIGHT = [0.35, 0.15, 0];
+/** how hard the computer goes when it bats: a short match leaves no time to play itself in */
+export const goHard = (level: Difficulty, overs: number, asked: number) => Math.max(asked, (overs <= 4 ? [0.86, 1, 1] : [0.72, 0.84, 0.94])[level]);
+export function matchStage(level: Difficulty, overs: number, batFirst: boolean, seed: number, me: string): Stage { const r = new Rng(seed, 21), T = TEAMS.filter(t => t.id !== me); return { kind: 'match', id: `m${level}-${overs}`, name: `${overs} overs, ${LEVELS[level].toLowerCase()}`, line: 'Both sides bat. Both sides bowl', op: r.pick(T).id, need: 0, balls: overs * 6, wkts: wicketsFor(overs), attack: 'mixed', pitch: r.pick(['flat', 'flat', 'green', 'dusty', 'cracked'] as PitchType[]), difficulty: level, field: 'balanced', deep: 4, seed, spare: 0, overs, batFirst }; }
+
 /** the bowlers a stage uses, best first */
 export function attackOf(st: Stage): Player[] {
   const all = teamById(st.op).players.filter(p => p.bowl).sort((a, b) => b.r.skill - a.r.skill), spin = all.filter(p => isSpin(p.bowl)), fast = all.filter(p => !isSpin(p.bowl)), F = fast.length ? fast : all, S = spin.length ? spin : all;
@@ -52,6 +60,7 @@ export function attackOf(st: Stage): Player[] {
 }
 /** A match that is already in its last overs, with the player's side batting second. */
 export function stageMatch(st: Stage, me: string): Live {
+  if (st.kind === 'match') return createMatch({ format: 'od', overs: st.overs!, days: 1, teams: [me, st.op], ground: ARENA.id, pitch: st.pitch, night: true, difficulty: st.difficulty, human: 0, freeHit: true, seed: st.seed, wickets: st.wkts, label: st.name }, 0, st.batFirst);
   const op = st.op === me ? TEAMS[(TEAMS.findIndex(t => t.id === me) + 1) % TEAMS.length].id : st.op, overs = st.kind === 'sudden' ? 50 : st.balls / 6;
   const cfg: MatchConfig = { format: 'od', overs, days: 1, teams: [op, me], ground: ARENA.id, pitch: st.pitch, night: true, difficulty: st.difficulty, human: 1, freeHit: true, seed: st.seed, label: st.name };
   const L = createMatch(cfg, 0, true), i = L.m.innings[0]; i.runs = (st.kind === 'sudden' ? 9999 : st.need) - 1; i.balls = overs * 6; i.done = 'overs'; startNextMut(L.m); return L;

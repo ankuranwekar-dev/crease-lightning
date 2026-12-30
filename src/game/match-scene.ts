@@ -22,6 +22,7 @@ import { Cut, cutTo, Dress, lit, Look3, Shot } from './views';
 import { airShot, clearSide, Director, FieldCam, Flight, isTrack, openShot, playShot, pushIn, replayCut, replayShot, speedAt, Take, TrackCam, fateOf, VIEWS, ViewId } from './film';
 import { deliveryShot } from '../three/shot';
 import * as Hud from './hud';
+import { Tween } from './smooth';
 import { AMBER, bar, CRIM, GOLD, GREEN, NAVY, RED, STEEL, TEAL } from './ui';
 import { BowlerSelect, InningsBreak, PauseScene, StumpsScene } from './match-screens';
 
@@ -61,7 +62,7 @@ export class Replay {
 /** a player's name the way a commentator says it */
 export const last = (id: string) => playerById(id).name.split(' ').slice(1).join(' ');
 export class MatchScene extends Scene {
-  padded = true;
+  padded = true; protected tween = new Tween(); get calm() { return this.phase !== 'live' && this.phase !== 'run'; }
   phase: 'pre' | 'run' | 'live' | 'beats' | 'wait' = 'wait'; sim!: BallSim; protected setup!: BallSetup; tr = 0; protected preT = 0; protected acc = 0; protected ei = 0; plan!: DeliveryPlan; preset: Preset = 'balanced';
   protected fc: Director | null = null; protected fly = new Flight(); protected fieldT = 0; protected opened = -1; protected openK = -1; protected openT = 0; protected wkT = 0; protected bars = 0; protected fours = 0; protected toast = { s: '', t: 0 }; protected evq: { act: string; down: boolean; t: number }[] = []; protected lastNow = 0; protected rng: Rng; protected beats: Beat[] = []; protected beatT = 0;
   cap: { v: 'B' | 'D'; s: string } | null = null; protected capT = 0; protected gun = 0; meterTap: number | null = null; protected pads0: Pads = { A: '', B: '', C: '', run: '', back: '' }; lastReplay: { s: BallSetup; ins: SimInput[]; o: BallOutcome } | null = null;
@@ -181,16 +182,16 @@ export class MatchScene extends Scene {
       if (this.batting) { const btn = e.act === 'A' ? 'ground' : e.act === 'B' ? 'loft' : e.act === 'C' ? 'defend' : null; if (btn && s.shotAt < 0 && s.phase === 'flight') { s.input({ tick, ref, kind: 'shot', sector: this.sector(), btn }); sfx('swish', 0.7); } if (e.act === 'run') s.input({ tick, kind: 'run' }); if (e.act === 'back') s.input({ tick, kind: 'back' }); }
       else if (this.bowling) { if (e.act === 'run' || e.act === 'up') s.input({ tick, kind: 'throwS' }); if (e.act === 'back' || e.act === 'down') s.input({ tick, kind: 'throwN' }); }
     }
-    void now; if (this.hold > 0) this.hold -= dt; else this.acc += dt * sp * 240; while (this.acc >= 1 && !s.done) { s.step(); this.acc--; if (s.phase !== 'flight' && this.rate() !== sp) { /* speed changes from the next frame */ } }
+    void now; if (this.hold > 0) this.hold -= dt; else this.acc += dt * sp * 240; while (this.acc >= 1 && !s.done) { this.tween.mark(s); s.step(); this.acc--; if (s.phase !== 'flight' && this.rate() !== sp) { /* speed changes from the next frame */ } }
     this.gun += dt; this.events(); this.calls();
     const b = s.ball, hit = !!s.bat?.ball && s.liveT >= 0;
     if (!this.fc && s.liveT >= 0 && s.t - s.liveT > 0.2 && s.phase !== 'dead') { const far = Math.hypot(b.x, b.y - 1.5); if ((hit && far > 7) || (!hit && (far > 22 || (s.runners[0].state !== 'in' && far > 3)))) { this.fly = new Flight(); this.fc = new Director(this.film, this.m.totalBalls * 5 + this.m.cfg.seed, this.human === null || (this.batting && settings.autoRun), this.viewId === 3 ? -1 : 1); this.fc.update(s, 0); } }
-    if (this.fc) { this.fc.update(s, this.hold > 0 ? 0 : dt * sp, this.flyAt = this.fly.step(s, dt)); this.fieldT += dt; }
+    if (this.fc) { this.fc.update(s, this.hold > 0 ? 0 : dt * sp, this.flyAt = this.fly.step(s, dt) ?? this.tween.ball(s, this.acc)); this.fieldT += dt; }
     if (s.done) this.finishBall();
   }
   protected flyAt: [number, number, number] | undefined;
   /** the camera finishes its move under the graphics */
-  protected stepUnder(dt: number) { if (this.fc) this.fc.update(this.sim, dt, this.flyAt = this.fly.step(this.sim, dt)); }
+  protected stepUnder(dt: number) { if (this.fc) this.fc.update(this.sim, dt, this.flyAt = this.fly.step(this.sim, dt) ?? this.flyAt); }
 
   /** The ground belongs to somebody: the same boundary is a roar for one side and a groan for the other. */
   protected crowd(k: 'four' | 'six' | 'wicket', side: 0 | 1) { const c = this.m.cfg, h = teamById(c.teams[side]).home === c.ground, a = teamById(c.teams[1 - side]).home === c.ground; sfx(k, h ? 1 : a ? 0.45 : 0.8); if (a) sfx('groan', 0.8); if (h && k !== 'four' && this.rng.chance(0.5)) sfx('drum', 0.8); }
@@ -298,7 +299,7 @@ export class MatchScene extends Scene {
     const beat = this.phase === 'beats' ? this.beats[0] : null, look = this.look, dress = this.dress, s = this.sim, t = this.phase === 'live' || this.phase === 'beats' ? Math.max(0, s.t) : this.tr; let shot: Shot;
     if (beat?.view) shot = beat.view(v); else if (beat?.cut) { cutTo(v, beat.cut, this.beatT, look, dress); shot = { ...deliveryShot(), x: v.cam.position.x, y: -v.cam.position.z, tx: beat.cut.kind === 'umpire' ? 0 : v.cam.position.x, ty: beat.cut.kind === 'umpire' ? 24 : -v.cam.position.z - 4, fov: 26 }; v.render(dt, ...(beat.cut.kind === 'umpire' ? [0, 24, 6] : [v.figs[beat.cut.kind === 'cheer' || beat.cut.kind === 'bowler' ? 1 : 11].rig.pos[0].x, v.figs[beat.cut.kind === 'cheer' || beat.cut.kind === 'bowler' ? 1 : 11].rig.pos[0].y, 6]) as [number, number, number]); return; }
     else {
-      const wk = s.outcome.wicket && s.phase === 'dead', cel = wk && s.t > s.deadAt - 1.35 ? s.t - (s.deadAt - 1.35) : undefined, app = !wk && s.events.some(e => e.type === 'appeal') && s.liveT >= 0 && s.t - s.liveT < 1.2 ? s.t - s.liveT : undefined; shot = this.playCam(dt, !!wk); withBall(s, this.fc ? this.flyAt : undefined, () => v.draw(s, dress, { t, cheer: cel, appeal: app, idle: this.t }, look, shot));
+      const wk = s.outcome.wicket && s.phase === 'dead', cel = wk && s.t > s.deadAt - 1.35 ? s.t - (s.deadAt - 1.35) : undefined, app = !wk && s.events.some(e => e.type === 'appeal') && s.liveT >= 0 && s.t - s.liveT < 1.2 ? s.t - s.liveT : undefined; shot = this.playCam(dt, !!wk); const between = this.phase === 'live' && !s.done; withBall(s, between ? (this.fc ? this.flyAt : undefined) ?? this.tween.ball(s, this.acc) : this.fc ? this.flyAt : undefined, () => { const go = () => v.draw(s, dress, { t: between ? this.tween.time(s, this.acc) : t, cheer: cel, appeal: app, idle: this.t }, look, shot); if (between) this.tween.lend(s, this.acc, go); else go(); });
       const d = this.m.cfg.difficulty, flight = this.phase === 'live' && s.liveT < 0, sec = this.batting && (this.phase === 'pre' || this.phase === 'run' || flight) ? this.sector() : 0, a = (AZ[sec] * Math.PI) / 180, b0 = s.path.bounces[0];
       v.marks({ t: this.t, aim: this.bowling && (this.phase === 'pre' || this.phase === 'run') ? [this.aim.x, this.aim.y] : undefined, land: this.batting && flight && d < 2 && b0 && (d === 0 || s.t < 0.2) ? [b0.x, b0.y] : undefined, arrow: sec ? [Math.sin(a) * s.hand, Math.cos(a)] : undefined }); if (sec) { const r = this.viewId === 3 ? 0.6 : 1, q = v.project(Math.sin(a) * s.hand * 5 * r, 1.5 + Math.cos(a) * 5.6 * r, 0); this.arrowAt = [q[0], q[1], sec]; } else this.arrowAt = null;
     }

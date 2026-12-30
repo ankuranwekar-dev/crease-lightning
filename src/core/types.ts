@@ -89,5 +89,5 @@ export interface MatchConfig {
   teams: [string, string]; xi?: [string[], string[]];
   ground: string; pitch?: PitchType; weather?: Weather; night: boolean;
   difficulty: Difficulty; human: 0 | 1 | null; // which side the player controls, null = CPU v CPU
-  freeHit: boolean; seed: number; superOver?: boolean; label?: string; knockout?: boolean;
+  freeHit: boolean; seed: number; superOver?: boolean; /** wickets a side has; unset = ten */ wickets?: number; label?: string; knockout?: boolean;
 }

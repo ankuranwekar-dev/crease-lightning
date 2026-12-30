@@ -40,7 +40,7 @@ const intent = (rr: number) => { const T = [[1, 0.12], [2.6, 0.2], [3.8, 0.3], [
 export const parRate = (overs: number) => (overs >= 45 ? 5.25 : overs >= 18 ? 7.7 : overs >= 9 ? 8.9 : 10.2);
 
 export function aggression(m: MatchState): number {
-  const i = inn(m), left = 10 - i.wkts;
+  const i = inn(m), W = m.cfg.wickets, left = W ? ((W - i.wkts) * 10) / W : 10 - i.wkts;
   if (m.cfg.format === 'od') {
     const B = m.cfg.overs * 6, ballsLeft = Math.max(1, B - i.balls), s = i.balls / B;
     let rr: number;
