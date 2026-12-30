@@ -56,7 +56,7 @@ export interface DeliveryPlan {
 export type Btn = 'ground' | 'loft' | 'defend';
 /** dir: 0 = none, 1..8 clockwise from straight: 1 straight, 2 mid-wicket ... see shots.ts. Always batter-relative. */
 /** tick = when the simulation receives it; ref = when the finger actually moved (screen and touch lag removed). */
-export interface SimInput { tick: number; ref?: number; kind: 'shot' | 'run' | 'back' | 'throwS' | 'throwN'; sector?: number; btn?: Btn }
+export interface SimInput { tick: number; ref?: number; kind: 'shot' | 'run' | 'back' | 'throwS' | 'throwN'; sector?: number; btn?: Btn; /** touch play: the exact line wanted, degrees in the batter's frame, and how hard, 0 to 1 */ aim?: number; pow?: number }
 
 export type HowOut = 'bowled' | 'caught' | 'lbw' | 'runout' | 'stumped' | 'hitwicket';
 export type ExtraKind = 'wide' | 'noball' | 'bye' | 'legbye';

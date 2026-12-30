@@ -9,7 +9,7 @@ import type { Pose } from './skeleton';
 // Who is where, doing what, at one instant of a ball. No drawing here: it returns poses.
 export interface Dress { bat: Kit; bowl: Kit; whites: boolean }
 export interface Actor { id: number; key: string; pose: Pose; p: Player | null; side: 'bat' | 'bowl' | 'ump'; outfit: Outfit }
-export interface MomentOpts { t: number; signal?: P.Signal; signalT?: number; cheer?: number; appeal?: number; /** real seconds, for small idle movement */ idle?: number }
+export interface MomentOpts { t: number; signal?: P.Signal; signalT?: number; cheer?: number; appeal?: number; /** real seconds, for small idle movement */ idle?: number; /** where across the crease the batter is right now, while he is still moving */ shift?: number }
 const P2 = (x: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 function fielder(sim: BallSim, F: Fielder, f: number, o: MomentOpts): [string, Pose] {
@@ -34,15 +34,17 @@ export function batAnim(sim: BallSim): P.BatAnim {
   const own = !sim.ai, at = sim.shotAt >= 0 ? sim.shotAt * DT : b.t - b.shot.tsw, arrive = Math.max(at + b.shot.tsw * 0.8, Math.min(at + b.shot.tsw * 1.25, b.t));
   return { shot: b.shot, tc: b.grade === 'miss' ? at + b.shot.tsw : arrive, bx: b.bx, bz: Math.max(0.12, b.bz), yc: b.yc, go: own ? at : arrive - (b.shot.foot === 'd' ? 0.5 : 0.3), tp: sim.tPlay, az: b.shot.az, hit: !!b.ball, short, lineX };
 }
+/** the same pose, some way to the side */
+function slide(s: Pose, d: number): Pose { const m = (v?: V3): V3 | undefined => v && [v[0] + d, v[1], v[2]]; return { ...s, x: s.x + d, fl: m(s.fl)!, fr: m(s.fr)!, hl: m(s.hl), hr: m(s.hr), look: m(s.look), ball: m(s.ball), bat: s.bat && { ...s.bat, top: m(s.bat.top)! } }; }
 export function moment(sim: BallSim, o: MomentOpts): Actor[] {
   const out: Actor[] = [], t = o.t, live = sim.liveT >= 0;
   sim.fielders.forEach((F, f) => { let k: string, s: Pose; if (f === 1 && !live) { k = 'bowl'; s = P.bowlerPose(F.p, sim.path.release.x, t, t < 0); } else [k, s] = fielder(sim, F, f, o); const close = /shortLeg|sillyPt/.test(F.pos); out.push({ id: f, key: k, pose: s, p: F.p, side: 'bowl', outfit: f === 0 ? (sim.spin ? 'keeperhelmet' : 'keeper') : close ? 'closein' : f === 1 ? 'bare' : F.p.look.head === 'hat' ? 'hat' : 'cap' }); });
   sim.runners.forEach((r, i) => {
     const h = r.p.look.height; let s: Pose, k = 'bat'; const moving = r.dist > 0.25 || r.state === 'turn';
     if (moving) {
-      const goal = r.to === 1 ? 18.9 : 1.22, left = Math.abs(goal - r.y), dir = r.state === 'in' ? (r.to === 1 ? 1 : -1) : r.dir, x = i === 0 ? (sim.path.release.x > 0 ? 0.95 : -0.95) : r.x, px = i === 0 ? x * Math.min(1, r.dist / 4) - 0.3 * sim.hand * (1 - Math.min(1, r.dist / 4)) : x, stop = r.state === 'in' && r.v < 1.2; k = stop ? 'stand' : 'run';
+      const goal = r.to === 1 ? 18.9 : 1.22, left = Math.abs(goal - r.y), dir = r.state === 'in' ? (r.to === 1 ? 1 : -1) : r.dir, x = i === 0 ? (sim.path.release.x > 0 ? 0.95 : -0.95) : r.x, px = i === 0 ? x * Math.min(1, r.dist / 4) - (0.3 - (sim.s.shift ?? 0)) * sim.hand * (1 - Math.min(1, r.dist / 4)) : x, stop = r.state === 'in' && r.v < 1.2; k = stop ? 'stand' : 'run';
       s = stop ? P.runPose(px, r.y, dir === 1 ? Math.PI : 0, h, 0.4, 0.3, { bat: true }) : P.runPose(px, r.y, dir === 1 ? 0 : Math.PI, h, r.dist, Math.max(2, r.v), { bat: true, reach: left < 1.6 && r.state === 'run' ? 1 - left / 1.6 : 0 });
-    } else if (i === 0) s = P.batterPose(r.p, t, batAnim(sim), t > 0 && !live ? [sim.ball.x, sim.ball.y, sim.ball.z] : null, o.idle);
+    } else if (i === 0) { const m = o.shift ?? sim.s.shift ?? 0, A = batAnim(sim), d = m * sim.hand; if (m) { A.bx -= m; A.lineX -= m; } s = P.batterPose(r.p, t, A, t > 0 && !live ? [sim.ball.x - d, sim.ball.y, sim.ball.z] : null, o.idle); if (m) s = slide(s, d); }
     else { const back = P2(t, -0.35, 0.35) * 1.5; k = 'ns'; s = P.runPose(r.x, 19.35 - back, Math.PI, h, back + 0.5, back > 0.1 && back < 1.4 ? 2.4 : 0.35, { bat: true }); }
     out.push({ id: 11 + i, key: k, pose: s, p: r.p, side: 'bat', outfit: 'batter' });
   });

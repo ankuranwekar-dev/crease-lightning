@@ -1,4 +1,13 @@
-# Status: v2.5.1
+# Status: v3.0.0
+
+Version 3.0 adds the arena (`src/play`, `src/three/city.ts`). It is the new home screen. The full matches are behind the Matches button.
+
+- **Play:** a full-screen view from behind the bat, one-finger flicks, timing rings, moving across the crease, a radar, a camera that flies after the ball.
+- **Reasons to return:** a daily chase with a streak, fifty tower floors, Sudden Death, stars, volts, eight bats, a result to share.
+- **Picture:** a roofed night ground in an invented city, LED ribbon, phone torches, search beams, drones that write the runs needed, fireworks, and lightning on a six.
+- **Simulation:** new optional inputs only (aim, power, crease shift, timing help, sight of the line, runs needed off the last ball). Without them every replay fingerprint is the same as in 2.5.
+- **Balance:** `tools/chase.ts`. A regular thumb (40 ms spread) wins about 98% of the first floors and about 55% of the top floor.
+- **Not checked yet:** a real phone in a hand.
 
 Version 2.5.1: the direction pad points at the picture in every view. Facing a right-hander, down-left is cover and right is leg.
 

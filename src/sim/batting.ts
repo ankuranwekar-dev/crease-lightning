@@ -66,6 +66,8 @@ export function batCollision(vin: number[], n: number[], V: number[], eA: number
 export interface BatCtx {
   path: Path; striker: Player; shot: Shot; delta: number; // timing error after any assist
   pitch: PitchState; spin: boolean; read: boolean; spinDir: number; settled: number; rng: Rng; pressure: number;
+  sight?: number; // 0..1: how much better than his skill he sees the line
+  shift?: number; // how far he has moved across, + = off
 }
 export const batSkill = (p: Player, spin: boolean) => (spin ? p.r.vSpin : p.r.vPace) / 100;
 
@@ -79,14 +81,16 @@ export function playShot(c: BatCtx): BatResult | null {
   const vmag = dhypot(vin[0], vin[1], vin[2]);
 
   // --- where the bat goes -------------------------------------------------------------------------
-  const corr = clamp(0.94 * smooth(0.12, 0.36, j.gap) + (spin ? 0.42 : 0.26) * sk * smooth(0.04, 0.2, j.gap), 0, 0.97);
-  const nz = lerp(0.0385, 0.0106, sk) * (spin ? 0.58 : 0.78 + vmag / 110) * c.settled * (shot.soft ? 0.72 : 1) * (1 + shot.V * 0.009);
-  const lateSwing = P.swing * hand * (0.2 - 0.13 * sk);
+  const eye = 1 - (c.sight ?? 0);
+  const corr = 1 - eye * (1 - clamp(0.94 * smooth(0.12, 0.36, j.gap) + (spin ? 0.42 : 0.26) * sk * smooth(0.04, 0.2, j.gap), 0, 0.97));
+  const nz = lerp(0.0385, 0.0106, sk) * (spin ? 0.58 : 0.78 + vmag / 110) * c.settled * (shot.soft ? 0.72 : 1) * (1 + shot.V * 0.009) * (c.sight ? 0.5 + 0.5 * eye : 1);
+  const lateSwing = P.swing * hand * (0.2 - 0.13 * sk) * eye;
   let bx = tr.x * hand - (1 - corr) * j.sx - lateSwing + rng.gauss(0, nz);
   let bz = tr.z - (1 - corr) * j.sz + rng.gauss(0, nz * 0.9);
   const reach = (v: number, lo: number, hi: number) => (v < lo ? lo - (lo - v) * 0.35 : v > hi ? hi + (v - hi) * 0.35 : v);
   const bx0 = bx, bz0 = bz;
-  bx = reach(bx, shot.x[0], shot.x[1]);
+  const sh = c.shift ?? 0;
+  bx = reach(bx, shot.x[0] + sh, shot.x[1] + sh);
   bz = shot.face === 'v' ? Math.max(bz, SWEET_TOE + 0.01) : reach(bz, shot.z[0], shot.z[1]);
   if (shot.face === 'v') bz = Math.min(bz, shot.z[1] + 0.1);
   const cramped = Math.abs(bx - bx0) + (shot.face === 'h' ? Math.abs(bz - bz0) : 0);
@@ -105,10 +109,10 @@ export function playShot(c: BatCtx): BatResult | null {
   // --- pads ---------------------------------------------------------------------------------------
   // the front leg is planted on an earlier look at the ball than the hands, so late movement beats it more
   const xl = tr.x * hand - (1 - corr * 0.5) * j.sx - lateSwing * 1.5 + (bx0 - (tr.x * hand - (1 - corr) * j.sx - lateSwing)) * 0.8;
-  let padX = clamp(xl - 0.112, -0.42, 0.42), padY = shot.yc - 0.12;
-  if (shot.foot === 'k') padX = clamp(bx0 - 0.02, -0.4, 0.35);
-  if (shot.foot === 'b' && shot.face === 'h') padX = clamp(bx0 - 0.4, -0.35, 0.12);
-  if (shot.foot === 'd') padX = clamp(xl - 0.15, -0.4, 0.4);
+  let padX = clamp(xl - 0.112, -0.42 + sh, 0.42 + sh), padY = shot.yc - 0.12;
+  if (shot.foot === 'k') padX = clamp(bx0 - 0.02, -0.4 + sh, 0.35 + sh);
+  if (shot.foot === 'b' && shot.face === 'h') padX = clamp(bx0 - 0.4, -0.35 + sh, 0.12 + sh);
+  if (shot.foot === 'd') padX = clamp(xl - 0.15, -0.4 + sh, 0.4 + sh);
   const res: BatResult = { shot, t: tr.t, yc: shot.yc, kind: 'none', ball: null, delta: d, grade, bx, bz, dx, dz, padX, padY, az: 0, el: 0, speed: 0 };
   if (grade === 'miss') return res;
 

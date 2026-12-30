@@ -14,8 +14,14 @@ import * as audio from './audio/audio';
 import * as P from './art/poses';
 import { TEAMS } from './data/teams';
 import * as scenery from './game/scenery';
+import * as arena from './play/home';
+import * as chase from './play/chase';
+import * as stages from './play/stages';
+import * as progress from './play/progress';
 import './style.css';
+import './play/play.css';
 
+menus.door.home = () => new arena.HomeScene(); arena.link(() => new menus.MainMenu(), () => new menus.SettingsScene());
 const root = document.getElementById('game')!, load = document.getElementById('load')!, bar = load.querySelector('i')!, say = load.querySelector('p')!;
 // the physics must be the same in every browser, with or without a graphics card: the browser tests ask for it here
 Object.assign(window, { __physics: goldenHashes });
@@ -26,7 +32,7 @@ async function boot() {
   try { await fonts; await v3.loading; } catch (e) { console.error(e); clearInterval(tick); say.textContent = 'Some of the game did not arrive. Check your connection, then reload the page.'; return; }
   clearInterval(tick); bar.style.width = '96%'; const app = new App(root, v3); app.requality(); app.backdrop = v => { crane(v, performance.now() / 1000); paint(v); };
   // used by the automated browser tests
-  Object.assign(window, { __cl: app, __dev: { menus, screens, MatchScene, wc, store, createMatch, setupBall, autoStep, Rng, BallSim, settings: store.settings, poses: P, teams: TEAMS, scenery, goldenHashes, audio } });
+  Object.assign(window, { __cl: app, __dev: { menus, screens, MatchScene, wc, store, createMatch, setupBall, autoStep, Rng, BallSim, settings: store.settings, poses: P, teams: TEAMS, scenery, goldenHashes, audio, arena, chase, stages, progress } });
   // what the playtest runner may ask; development only
   if (import.meta.env.DEV) Object.assign(window, { render_game_to_text: () => { const t = app.top as unknown as { constructor: { name: string }; phase?: string; m?: { innings: { runs: number; balls: number }[] } }; const i = t?.m?.innings.at(-1); return JSON.stringify({ screen: t?.constructor.name.replace(/^_/, '') ?? '', phase: t?.phase ?? '', bowled: (i?.balls ?? 0) > 0, quality: v3.lens.level }); } });
   await new Promise(r => setTimeout(r, 30)); app.set(new menus.TitleScene(), false); app.start(); requestAnimationFrame(() => requestAnimationFrame(() => { load.classList.add('done'); setTimeout(() => load.remove(), 700); }));

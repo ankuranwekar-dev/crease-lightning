@@ -13,6 +13,7 @@ interface Hot { x: number; y: number; w: number; h: number; f: (x: number) => vo
 export abstract class Scene {
   app!: App; t = 0; hot: Hot[] = [];
   enter() { /* */ } leave() { /* */ }
+  /** another scene has been put on top, or taken away again */ veil(_on: boolean) { /* */ }
   /** the page has gone to the background */ hide() { /* */ }
   update(_dt: number, _now: number) { /* */ }
   abstract draw(fb: FB): void;
@@ -20,7 +21,7 @@ export abstract class Scene {
   picture(v: View3, dt: number): void { this.app.backdrop(v, dt); }
   key(_e: KeyEv) { /* */ }
   pads(): Pads { return MENU_PADS; }
-  /** true = keep the thumb pad on screen; menus are tapped directly */ padded = false;
+  /** true = keep the thumb pad on screen; menus are tapped directly */ padded = false; /** true = the picture fills the screen on a phone too, and the scene brings its own controls */ full = false;
   tapAny(_x: number, _y: number): boolean { return false; }
   /** register a tappable area for this frame */
   touch(x: number, y: number, w: number, h: number, f: (x: number) => void) { this.hot.push({ x, y, w, h, f }); }
@@ -38,7 +39,7 @@ export class App {
   fb: FB; stack: Scene[] = []; held = new Set<Act>(); fps = 60; frames = 0; private wipe = 0; private next: (() => void) | null = null;
   private cv: HTMLCanvasElement; readonly glc: HTMLCanvasElement; private last = 0; private view = { x: 0, y: 0, s: 1 }; private btn: Record<string, HTMLElement> = {}; private padState: boolean[] = []; private lab = ''; touchUI = false; scale = 1; /** next key press goes here instead (key set-up) */ capture: ((code: string) => void) | null = null; errors: string[] = [];
   /** menu backdrop, set by the menus */ backdrop: (v: View3, dt: number) => void = () => { /* */ }; private org = { x: 0, y: 0 }; private dpr = 1; private slow = 0; private fast = 0; private pw = 1; private ph = 1;
-  constructor(private root: HTMLElement, readonly v3: View3) {
+  constructor(readonly root: HTMLElement, readonly v3: View3) {
     this.glc = v3.canvas; this.glc.id = 'gl'; root.appendChild(this.glc); this.cv = document.createElement('canvas'); this.cv.id = 'tv'; this.fb = new FB(this.cv); root.appendChild(this.cv); this.controls(); this.listen(); this.layout(); document.fonts?.addEventListener?.('loadingdone', () => clearTextCache());
     window.addEventListener('resize', () => this.layout()); window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
   }
@@ -51,11 +52,12 @@ export class App {
 
   // --- layout -------------------------------------------------------------------------------------------
   layout() {
-    const dpr = (this.dpr = Math.min(window.devicePixelRatio || 1, 2.5)), vw = window.innerWidth, vh = window.innerHeight, portrait = vh > vw * 1.05, box = this.root; box.classList.toggle('portrait', portrait); box.classList.toggle('touch', this.touchUI);
+    const dpr = (this.dpr = Math.min(window.devicePixelRatio || 1, 2.5)), vw = window.innerWidth, vh = window.innerHeight, portrait = vh > vw * 1.05, box = this.root; box.classList.toggle('portrait', portrait); box.classList.toggle('touch', this.touchUI); box.classList.toggle('full', (this.wasFull = !!this.top?.full));
     const cs = getComputedStyle(box), inset = (n: string) => { const e = document.getElementById('probe') ?? (() => { const q = document.createElement('div'); q.id = 'probe'; box.appendChild(q); return q; })(); void cs; return parseFloat(getComputedStyle(e).getPropertyValue(n)) || 0; }, sl = inset('padding-left'), sr = inset('padding-right'), st = inset('padding-top');
-    const pw = (this.pw = vw), ph = (this.ph = portrait ? Math.round(vh * 0.56) : vh), s = Math.min(pw / W, ph / H), ox = (pw - W * s) / 2, oy = (ph - H * s) / 2; for (const c of [this.cv, this.glc]) { c.style.width = pw + 'px'; c.style.height = ph + 'px'; c.style.left = '0px'; c.style.top = '0px'; } this.cv.width = Math.round(pw * dpr); this.cv.height = Math.round(ph * dpr); this.sharp();
+    const pw = (this.pw = vw), ph = (this.ph = portrait && !this.top?.full ? Math.round(vh * 0.56) : vh), s = Math.min(pw / W, ph / H), ox = (pw - W * s) / 2, oy = (ph - H * s) / 2; for (const c of [this.cv, this.glc]) { c.style.width = pw + 'px'; c.style.height = ph + 'px'; c.style.left = '0px'; c.style.top = '0px'; } this.cv.width = Math.round(pw * dpr); this.cv.height = Math.round(ph * dpr); this.sharp();
     this.scale = s; this.org = { x: ox, y: oy }; this.view = { x: ox, y: oy, s }; const f = this.fb; f.fl = -ox / s; f.fr = W + ox / s; f.ft = -oy / s; f.fb = H + oy / s; f.l = f.fl + sl / s; f.r = f.fr - sr / s; f.t = f.ft + (portrait ? st / s : 0); f.b = f.fb; f.touch = this.touchUI && !portrait; box.style.setProperty('--below', ph + 'px'); box.style.setProperty('--ptop', ox > 58 ? '8px' : '46px');
   }
+  private wasFull = false; private seen: Scene | undefined;
   private controls() {
     const el = (id: string, cls: string, html = '') => { const e = document.createElement('div'); e.id = id; e.className = cls; e.innerHTML = html; this.root.appendChild(e); return e; };
     const pad = el('dpad', 'ctl', '<i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><b></b>');
@@ -102,7 +104,7 @@ export class App {
   frame(now: number) {
     const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; this.frames++; if (dt > 0) this.fps += (1 / dt - this.fps) * 0.04;
     this.v3.shake = settings.still ? 0 : settings.shake / 10; vol.music = settings.music / 10; vol.fx = settings.sfx / 10; vol.crowd = settings.crowd / 10; if (this.frames % 30 === 0 && audioReady()) setVolumes();
-    this.pollPad(now); const fb = this.fb; fb.begin(this.scale * this.dpr, this.org.x * this.dpr, this.org.y * this.dpr); this.v3.world.excite *= Math.exp(-dt * 0.6);
+    if (this.top !== this.seen) { this.seen?.veil(true); this.seen = this.top; this.seen?.veil(false); } if (!!this.top?.full !== this.wasFull) this.layout(); this.pollPad(now); const fb = this.fb; fb.begin(this.scale * this.dpr, this.org.x * this.dpr, this.org.y * this.dpr); this.v3.world.excite *= Math.exp(-dt * 0.6);
     if (this.wipe > 0) {
       this.wipe += dt * 2.6; if (this.wipe >= 1 && this.next) { const n = this.next; this.next = null; n(); }
       if (this.next) { this.render(fb, 0); this.curtain(fb, this.wipe); } else { if (this.top) { this.top.t += dt; this.top.update(dt, now); } this.render(fb, dt); this.curtain(fb, this.wipe); if (this.wipe >= 2) this.wipe = 0; }

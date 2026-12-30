@@ -2,9 +2,33 @@
 
 A 3D cricket game for the browser with real ball physics, inspired by 90s console cricket. It works on a phone and on a laptop, and offline after the first visit.
 
-**Modes:** Quick Match (5, 10, 20 or 50 overs), Test Match (full or compact), World Cup (12 teams), Nets.
+**The arena:** short chases at night, played with one finger. There is a new chase every day, a tower of fifty floors, and Sudden Death.
 
-## Controls
+**Full matches:** Quick Match (5, 10, 20 or 50 overs), Test Match (full or compact), World Cup (12 teams), Nets.
+
+## The arena
+
+The camera stands behind the bat. A white ring closes on a gold ring where the ball will pitch.
+
+| Do this | Result |
+|---|---|
+| Flick when the rings meet | Perfect timing |
+| Flick up, left or right | The ball goes that way |
+| Short flick | Along the ground |
+| Long flick | In the air |
+| Tap | Block |
+| Arrow buttons | Move across the crease |
+
+- **Tonight's chase:** the same balls for everyone on the same date. You get three tries. Each day you play adds to your streak.
+- **The Tower:** fifty chases, each with three stars. Every fifth floor has a boss. The tower in the skyline lights up as you climb.
+- **Sudden Death:** one wicket. Each over asks for more runs.
+- **Charge:** clean hits fill five bolts. Runs then count two or three times in volts. Volts unlock bats. They never change the physics.
+
+On a laptop, drag with the mouse, or hold an arrow key and press Z (ground), X (air) or C (block). Space and V move the batter.
+
+`npx tsx tools/chase.ts` plays the stages with three thumbs of different quality and prints how often each one wins.
+
+## Controls in full matches
 
 | Action | Touch | Keyboard | Gamepad |
 |---|---|---|---|
@@ -74,7 +98,8 @@ TypeScript and three.js. The picture and the sound only read the simulation; the
 |---|---|
 | `src/sim`, `src/core` | the simulation: flight, bounce, bat, fielders, laws |
 | `src/three` | the 3D picture: skeleton, clothes, ground, crowd, cameras |
-| `src/game`, `src/engine` | screens, scoreboard, input |
+| `src/play` | the arena: stages, flick, rings, camera, score, home screen, saved progress |
+| `src/game`, `src/engine` | full matches: screens, scoreboard, input |
 | `src/audio` | the sound desk and the commentary |
 | `public/3d`, `public/snd` | models and sound, built by the scripts below |
 | `tools/blender` | `cloth.py`, `parts.py`, `bake.py` (players and kit), `world.py` (stands, stumps, bat), then `web.py`; the two `.webp` files go to `public/3d` |

@@ -7,7 +7,7 @@ import { bowlDelivery, bowlerAt, crossY, isSpin, Path, turnDir } from './bowling
 import { BALL_R, DT, PITCH_LEN, POP, STUMP_H } from './env';
 import { clampRope, CY, fielderVmax, fieldPlaces, inRope, keeperDepth, Pred, predict, Preset, reachTime, runnerVmax, runTime, stepTurf, TAU_RUN } from './field';
 import type { Ball } from './flight';
-import { pickShot, SECTORS } from './shots';
+import { pickShot, SECTORS, SHOTS } from './shots';
 
 export interface BallSetup {
   seed: number; innings: number; ballNo: number;
@@ -20,7 +20,15 @@ export interface BallSetup {
   format: Format; freeHit: boolean; fatigue: number;
   aggression: number;           // 0..1, what the innings asks of a CPU batter
   faced: number; nsFaced: number; tail: number;
+  must?: number;                // last ball: this many runs are needed, so there is nothing to lose by running
+  sight?: number;               // helps the batter to see the line, 0..1
+  assist?: number;              // how much of a timing error reaches the bat; unset = the difficulty's own
+  shift?: number;               // the batter has moved across his crease before the ball, metres, + = towards off
 }
+/** the part of the field a line belongs to: 1 straight, 2 mid-wicket ... 8 cover */
+export function sectorFor(az: number): number { const k = Math.round(az / 45); return [5, 4, 3, 2, 1, 8, 7, 6, 5][clamp(k, -4, 4) + 4]; }
+/** the stroke's own line, bent towards the one the player asked for, as far as the stroke allows */
+function towards(az: number, want: number, most: number): number { let d = want - az; while (d > 180) d -= 360; while (d < -180) d += 360; return az + clamp(d, -most, most); }
 export interface Fielder {
   p: Player; pos: string; x: number; y: number; vx: number; vy: number; tx: number; ty: number;
   react: number; state: 'ready' | 'run' | 'dive' | 'gather' | 'throw' | 'catch' | 'still' | 'cheer'; since: number; face: number; run: number; // run = metres covered, drives the legs
@@ -130,30 +138,32 @@ export class BallSim {
     const j = judge(this.path, 1.95, this.hand, this.stockDir, this.s.pitch, this.spin, this.read);
     const short = this.isShort();
     const jj = short ? judge(this.path, 1.05, this.hand, this.stockDir, this.s.pitch, this.spin, this.read) : j;
-    return pickShot(sector, btn, short, this.spin, jj ? jj.x : 0, jj ? jj.z : 0.5);
+    return pickShot(sector, btn, short, this.spin, jj ? jj.x - (this.s.shift ?? 0) : 0, jj ? jj.z : 0.5);
   }
   isShort() { const y = this.path.bounces[0]?.y ?? -1; return this.spin ? y > 5.4 : y > 7.3; }
 
   private humanShot(i: SimInput) {
     this.shotAt = i.ref ?? this.tick; this.offered = true;
-    const shot = this.chooseShot(i.sector ?? 0, i.btn ?? 'ground');
+    let shot = this.chooseShot(i.aim === undefined ? i.sector ?? 0 : sectorFor(i.aim), i.btn ?? 'ground');
+    const rings = i.aim !== undefined; if (rings && shot.foot === 'd') shot = shot.az > 20 ? SHOTS.loftC : SHOTS.loftS; // he stays at home, so that the one moment shown on the pitch is right for every stroke
     const c = crossY(this.path, shot.yc);
     if (!c) return;
-    const raw = c.t - ((i.ref ?? i.tick) * DT + shot.tsw); // + = bat gets there early
-    const a = ASSIST[this.s.difficulty];
+    const raw = (rings ? this.tPlay - 0.12 : c.t - shot.tsw) - (i.ref ?? i.tick) * DT; // + = bat gets there early
+    const a = this.s.assist ?? ASSIST[this.s.difficulty];
     const free = 0.004;                                // finer than a finger can feel
     let d = Math.sign(raw) * Math.max(0, Math.abs(raw) - free) * a;
     d += this.aiRng.gauss(0, 0.0022);
-    this.swing(shot, d);
+    const p = i.pow ?? 1; // a gentle push for a single, or everything
+    this.swing(shot, d, i.pow === undefined || shot.soft || shot.V < 9 ? 1 : shot.el > 10 ? lerp(0.9, 1.03, p) : lerp(0.5, 1.03, p), i.aim);
   }
   private hwAt = 0;
   private hitWicket() {
     this.hwAt = 0; if (this.nb || this.wide || this.s.freeHit || this.phase === 'dead') return;
     this.wkt = { how: 'hitwicket', outStriker: true, fielder: null, bowlerCredit: true }; this.stumpsDown[0] = this.tick; this.ev('hitstumps', { tag: 'hit wicket' }); if (this.liveT < 0) this.goLive(); this.kill(1.7); this.standStill();
   }
-  private swing(shot: ReturnType<typeof pickShot>, delta: number, scale = 1) {
-    const s = this.s, sh = { ...shot, V: shot.V * scale, az: shot.soft ? shot.az : this.place(shot.az, shot.el > 10, scale < 1) };
-    this.bat = playShot({ path: this.path, striker: s.striker, shot: sh, delta, pitch: s.pitch, spin: this.spin, read: this.read, spinDir: this.stockDir, settled: this.settled, rng: this.aiRng, pressure: 0 });
+  private swing(shot: ReturnType<typeof pickShot>, delta: number, scale = 1, aim?: number) {
+    const s = this.s, sh = { ...shot, V: shot.V * scale, az: shot.soft ? shot.az : aim !== undefined ? towards(shot.az, aim, 24) : this.place(shot.az, shot.el > 10, scale < 1) };
+    this.bat = playShot({ path: this.path, striker: s.striker, shot: sh, delta, pitch: s.pitch, spin: this.spin, read: this.read, spinDir: this.stockDir, settled: this.settled, rng: this.aiRng, pressure: 0, shift: s.shift ?? 0, sight: s.sight });
     this.offered = true;
     if (this.bat) { this.bat.shot = shot; this.outcome.shot = shot.name; this.outcome.timing = this.bat.grade; }
     this.ev('shot', { tag: shot.name });
@@ -206,7 +216,7 @@ export class BallSim {
   private padPlane() { return this.bat ? this.bat.padY : 1.4; }
   private leavePad() { // no shot: does he let it go past, or is he in line?
     const j = judge(this.path, 1.95, this.hand, this.stockDir, this.s.pitch, this.spin, this.read);
-    return j ? clamp(j.x - 0.3, -0.3, 0.05) : 0;
+    const m = this.s.shift ?? 0; return j ? clamp(j.x - 0.3, -0.3 + m, 0.05 + m) : m;
   }
   /** Ball against the pads or body. Returns true if it hit. */
   private checkPad(): boolean {
@@ -215,7 +225,7 @@ export class BallSim {
     const r = z < 0.55 ? 0.112 : z < 0.85 ? 0.095 : 0;
     const foot = this.bat?.shot.foot;
     const body = foot === 'k' ? 0 : 0.17;
-    const bx = this.bat ? (this.bat.shot.face === 'h' && foot === 'b' ? this.bat.padX - 0.02 : this.bat.padX - 0.12) : -0.22;
+    const bx = this.bat ? (this.bat.shot.face === 'h' && foot === 'b' ? this.bat.padX - 0.02 : this.bat.padX - 0.12) : -0.22 + (this.s.shift ?? 0);
     const top = this.s.striker.look.height - 0.05;
     let hit = r > 0 && Math.abs(x - px) < r + BALL_R;
     let bodyHit = false;
@@ -677,10 +687,11 @@ export class BallSim {
     if (!this.bat?.ball && !(this.hitPad && this.offered) && this.holder < 0 && this.chaser === 0) return;
     if (!this.bounced && this.meet.air) { if (el < 1.4) return; } // watch the catch
     const nerve = lerp(0.62, 0.22, clamp(this.s.aggression, 0, 1)) + this.misjudge;
+    const push = (this.s.must ?? 0) > this.runs;
     if (inn) {
-      if (this.runs === 0 ? this.safety > nerve * 0.8 : this.safety > nerve + 0.35) this.callRun();
+      if (push || (this.runs === 0 ? this.safety > nerve * 0.8 : this.safety > nerve + 0.35)) this.callRun();
     } else if (Math.max(this.remain(this.runners[0]), this.remain(this.runners[1])) < 6 && this.called && this.runs < (this.events.some(e => e.type === 'throw') ? 5 : 3)) {
-      if (this.safety > nerve * 0.9) { this.wantMore = true; }
+      if (push ? (this.s.must ?? 0) > this.runs + 1 : this.safety > nerve * 0.9) { this.wantMore = true; }
     }
     void this.decided; void this.anim; void this.stopped;
   }

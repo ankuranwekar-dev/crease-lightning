@@ -19,7 +19,8 @@ import * as Hud from './hud';
 import { VIEWS } from './film';
 
 declare const __BUILD__: string;
-export const VERSION = `V2.5.1 ${typeof __BUILD__ === 'string' ? __BUILD__ : 'DEV'}`;
+export const VERSION = `V3.0.0 ${typeof __BUILD__ === 'string' ? __BUILD__ : 'DEV'}`;
+/** the way to the arena, filled in at start-up so that the two halves of the game do not need each other to load */ export const door: { home: () => Scene } = { home: () => new MainMenu() };
 const newSeed = () => (Date.now() ^ (performance.now() * 1000)) >>> 1;
 
 // --- title ----------------------------------------------------------------------------------------------------
@@ -36,14 +37,14 @@ function jersey(fb: FB, x: number, y: number, k: number, kit: Kit) { const P = (
 export class TitleScene extends Scene {
   enter() { playMusic('title'); setCrowd(0); } pads(): Pads { return { A: 'START', B: '', C: '', run: '', back: '' }; }
   key(e: KeyEv) { if (e.down) this.go(); } tapAny() { this.go(); return true; }
-  private go() { unlock(); sfx('six'); goFull(); this.app.set(new MainMenu()); }
+  private go() { unlock(); sfx('six'); goFull(); this.app.set(door.home()); }
   update() { if (this.t > 24) this.app.set(attract(this.app)); }
   private hit = -1; picture(v: View3) { this.hit = S3.titlePicture(v, this.t); S3.paint(v); }
   draw(fb: FB) { sideShade(fb, 300, 0.7); if (this.hit > 0 && this.hit < 0.02 && !settings.still) fb.clear(WHITE, 0.16 * (1 - this.hit / 0.02)); gameLogo(fb, fb.l + 20, 46, this.t); logo(fb, fb.l + 28, 20, 1.1); text(fb, 'PRISM SPORT PRESENTS', fb.l + 42, 22.5, GOLD); const k = 0.55 + 0.45 * Math.sin(this.t * 4); text(fb, this.app.touchUI ? 'TAP TO START' : 'CLICK OR PRESS ENTER TO START', fb.l + 21, 130, WHITE, { size: 13, weight: 700, alpha: 0.35 + 0.65 * k }); if (iosTab()) text(fb, 'For full screen: tap Share, then Add to Home Screen', fb.l + 21, 156, rgb(0xc8d2ea), { raw: true, weight: 500 }); text(fb, VERSION, fb.l + 21, fb.b - 14, rgb(0x8a96b8), { size: 8 }); }
 }
 /** iPhone Safari has no full-screen button for web pages; a home-screen icon does the job. */
 const iosTab = () => /iPhone|iPad/.test(navigator.userAgent) && !(navigator as unknown as { standalone?: boolean }).standalone && window.top === window;
-function goFull() { const d = document.documentElement; if (!matchMedia('(pointer: coarse)').matches || !d.requestFullscreen) return; try { d.requestFullscreen({ navigationUI: 'hide' }).then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => { /* not allowed */ })).catch(() => { /* not allowed */ }); } catch { /* unsupported */ } }
+function goFull() { const d = document.documentElement; if (!matchMedia('(pointer: coarse)').matches || !d.requestFullscreen) return; try { d.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* not allowed */ }); } catch { /* unsupported */ } }
 import type { App } from '../engine/app';
 export function attract(app: App): Scene {
   const r = new Rng(newSeed()), [a, b] = r.shuffle(TEAMS.map(t => t.id)), L = createMatch({ format: 'od', overs: 10, days: 1, teams: [a, b], ground: r.pick(GROUNDS).id, night: r.chance(0.3), difficulty: 1, human: null, freeHit: true, seed: r.int(1, 1e9) });
@@ -56,7 +57,7 @@ export class MainMenu extends Scene {
     it.push({ label: 'QUICK MATCH', go: () => this.app.push(new TeamScene('od'), true), hint: 'A ONE-DAY MATCH: 5, 10, 20 OR 50 OVERS' }, { label: 'TEST MATCH', go: () => this.app.push(new TeamScene('test'), true), hint: 'FIVE DAYS, TWO INNINGS EACH, FULL OR COMPACT' },
       { label: 'WORLD CUP', value: () => (cup && !cup.champion ? `${teamById(cup.user).code} IN PROGRESS` : ''), go: () => (cup && !cup.champion ? this.app.push(new CupScene(cup), true) : this.app.push(new TeamScene('cup'), true)), hint: 'TWELVE TEAMS, TWO GROUPS, ONE TROPHY' }, { label: 'NETS', go: () => this.app.push(new NetsScene(), true), hint: 'LEARN THE TIMING. NOTHING COUNTS IN HERE' }, { label: 'HOW TO PLAY', go: () => this.app.push(new HelpScene(), true) }, { label: 'SETTINGS', go: () => this.app.push(new SettingsScene(), true) });
     const s = this.menu?.sel ?? 0; this.menu = new Menu(it, 14, 62, 196, 8, 17.6); this.menu.sel = Math.min(s, it.length - 1); }
-  key(e: KeyEv) { this.menu.key(e, () => this.app.set(new TitleScene())); }
+  key(e: KeyEv) { this.menu.key(e, () => this.app.set(door.home())); }
   draw(fb: FB) { sideShade(fb, 290); gameLogo(fb, 16, 13, this.t, 0.5); logo(fb, fb.r - 22, 12, 1.2); text(fb, 'PRISM SPORT', fb.r - 36, 14.6, WHITE, { align: 2 }); this.menu.draw(fb, this); }
 }
 export function resume(app: App, L: Live, mode: Mode) { app.set(new MatchScene(L, { mode, resumed: true, onEnd: x => ended(app, x, mode), onQuit: () => app.set(new MainMenu()) })); }

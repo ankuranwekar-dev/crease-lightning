@@ -15,4 +15,6 @@ export const GROUNDS: Ground[] = [
   { id: 'mosi', name: 'MSASA PARK', city: 'Chivhu Heights', country: 'zim', rx: 65, ry: 70, pitch: 'flat', weather: 'sunny', altitude: 1480, tempC: 25, outfield: 2.0, crowd: [0xd8322c, 0xf4d03a, 0x208040], landmark: 'kopje' },
   { id: 'meridian', name: 'MERIDIAN BOWL', city: 'Neutral venue', country: '', rx: 70, ry: 75, pitch: 'flat', weather: 'sunny', altitude: 20, tempC: 24, outfield: 1.7, crowd: [0xe04848, 0x4880e0, 0xf0d048], landmark: 'towers' },
 ];
-export const groundById = (id: string) => GROUNDS.find(g => g.id === id)!;
+/** The home of the nightly chase. It is kept out of the list, so tours, cups and the calibration keep their thirteen grounds. */
+export const ARENA: Ground = { id: 'skyline', name: 'SKYLINE ARENA', city: 'Voltara', country: '', rx: 64, ry: 68, pitch: 'flat', weather: 'sunny', altitude: 20, tempC: 26, outfield: 1.6, crowd: [0x2f6bff, 0xffc928, 0xff4f8a], landmark: 'skyline' };
+export const groundById = (id: string) => (id === ARENA.id ? ARENA : GROUNDS.find(g => g.id === id)!);
