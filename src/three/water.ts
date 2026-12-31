@@ -7,6 +7,7 @@ export const SHORES: Record<string, Shore> = {
   tasman: { deep: 0x0d3a4a, bed: 0x8d8a6c, murk: [0.42, 0.16, 0.13], chop: 0.8, boats: 13 },
   coralbay: { deep: 0x0a5a74, bed: 0xe6d6a4, murk: [0.34, 0.075, 0.06], chop: 0.6, boats: 9 },
   kandula: { deep: 0x123c34, bed: 0x86805c, murk: [0.46, 0.20, 0.22], chop: 0.4, boats: 7 },
+  gale: { deep: 0x0a2c44, bed: 0x38484a, murk: [0.5, 0.22, 0.18], chop: 1.6, boats: 4 },
   padma: { deep: 0x2a3a24, bed: 0x7a6a48, murk: [0.5, 0.34, 0.42], chop: 0.35, boats: 6 },
 };
 /** Caustics: moving water bends sunlight into a net of bright lines. The lines lie where two drifting noises are equal, so they join and part as real ones do. */

@@ -4,16 +4,18 @@ import type { Live } from '../sim/match';
 import { inn, oversStr } from '../sim/rules';
 import { playerById, teamById } from '../data/teams';
 import { bolt, el, hex, num, press, put, star } from './dom';
-import { BATS, keepMe, me, Run, streakNow, today, topFloor, TRIES, type Bat } from './progress';
+import { BATS, jobOpen, keepMe, me, Run, TourNews, streakNow, today, topFloor, TRIES, type Bat } from './progress';
 import { daily, dayNo, floor, FLOORS, LEVELS, matchStage, OVERS, Stage, sudden } from './stages';
 import { sfx } from '../audio/audio';
+import { brief, missionById, MISSIONS, missionStage, plural, starsFor, STOPS, type Mission, type Verdict } from './tour';
+import { powerById } from './powers';
 // The cards that come up over the picture: paused, and how it went.
 const LINK = 'https://ankuranwekar-dev.github.io/crease-lightning/';
 export const starRow = (n: number, of = 3) => `<span class="stars" aria-label="${n} of ${of} stars">${Array.from({ length: of }, (_, i) => star.replace('class="star"', `class="star${i < n ? ' on' : ''}"`)).join('')}</span>`;
-export const goals = (s: Stage) => (s.kind === 'sudden' || s.kind === 'match' ? [] : ['Win the chase', 'Lose no wicket', `Win with ${s.spare} ball${s.spare === 1 ? '' : 's'} left`]);
+export const goals = (s: Stage) => (s.kind === 'sudden' || s.kind === 'match' ? [] : s.kind === 'tour' ? tourGoals(missionById(s.mission!)) : ['Win the chase', 'Lose no wicket', `Win with ${s.spare} ball${s.spare === 1 ? '' : 's'} left`]);
 export function pauseSheet(st: Stage, f: { resume: () => void; again: () => void; home: () => void }): HTMLElement {
   const e = el(`<div class="card pause-card"><h2>Paused</h2><p class="nm"></p><ul class="goals">${goals(st).map(g => `<li>${star}<span>${g}</span></li>`).join('')}</ul><button class="go">Carry on</button><button class="alt again">Start again</button><button class="alt home">Leave</button></div>`); put(e.querySelector('.nm'), st.name);
-  press(e.querySelector('.go'), f.resume); press(e.querySelector('.again'), f.again); press(e.querySelector('.home'), f.home); if (st.kind === 'daily') e.querySelector('.again')!.remove(); return e;
+  press(e.querySelector('.go'), f.resume); press(e.querySelector('.again'), f.again); press(e.querySelector('.home'), f.home); if (st.kind === 'daily') e.querySelector('.again')!.remove(); if (st.kind === 'tour') put(e.querySelector('.nm'), brief(missionById(st.mission!))); return e;
 }
 export interface News { short: number; team: string; overs: number; day: string; first: boolean; news: { best: boolean; bat: Bat | null; streak: boolean } }
 const SYM: Record<string, string> = { '0': '⚫', '1': '🔵', '2': '🔵', '3': '🔵', '4': '🟢', '6': '🟡', W: '🔴' };
@@ -53,6 +55,24 @@ export function bowlerSheet(L: Live, list: Player[], on: (id: string) => void): 
 export function matchSheet(L: Live, st: Stage, r: Run, n: { best: boolean; bat: Bat | null }, go: Go): HTMLElement {
   const m = L.m, w = m.result!, them = teamById(st.op).name, title = w.winner === null ? 'A tie' : r.won ? (w.type === 'runs' ? `Won by ${many(w.margin, 'run')}` : `Won by ${many(w.margin, 'wicket')}`) : w.type === 'runs' ? `Lost by ${many(w.margin, 'run')}` : `Lost by ${many(w.margin, 'wicket')}`, lv = st.difficulty, k = OVERS.indexOf(st.overs as 2);
   const e = el(`<div class="card res mres ${r.won ? 'won' : 'lost'}"><h2></h2><p class="what"></p>${card(L, 0)}${card(L, 1)}<p class="volts">${bolt}<b></b><span>volts</span></p><div class="news"></div><button class="go"></button><div class="two"><button class="alt again"></button><button class="alt home">Home</button></div></div>`); put(e.querySelector('h2'), title); put(e.querySelector('.what'), `${st.name.charAt(0).toUpperCase() + st.name.slice(1)}, against ${them}`); put(e.querySelector('.volts b'), num(r.volts)); if (n.bat) e.querySelector('.news')!.appendChild(el(`<p style="--c:${hex(n.bat.c)}"><i></i>New bat: ${n.bat.name}</p>`)); if (n.best) e.querySelector('.news')!.appendChild(el('<p style="--c:#ffd21e"><i></i>Your best score at this length</p>'));
-  const seed = () => 1 + Math.floor(Math.random() * 9e5), up = r.won ? (k < OVERS.length - 1 ? matchStage(lv, OVERS[k + 1], !!st.batFirst, seed(), me.team) : lv < 2 ? matchStage((lv + 1) as 1 | 2, 2, !!st.batFirst, seed(), me.team) : null) : null, same = () => go.play(matchStage(lv, st.overs!, !!st.batFirst, seed(), me.team));
-  const G = e.querySelector('.go')!, A = e.querySelector('.again')!; if (up) { G.textContent = `Next: ${up.overs} overs, ${LEVELS[up.difficulty].toLowerCase()}`; press(G, () => { me.pick = { ...me.pick, level: up.difficulty, overs: up.overs! }; keepMe(); sfx('ok'); go.play(up); }); A.textContent = 'Play again'; press(A, same); } else { G.textContent = 'Play again'; press(G, () => { sfx('ok'); same(); }); A.textContent = st.batFirst ? 'Bowl first' : 'Bat first'; press(A, () => go.play(matchStage(lv, st.overs!, !st.batFirst, seed(), me.team))); } press(e.querySelector('.home'), go.home); return e;
+  const at = (s: Stage) => ({ ...s, ground: st.ground, night: st.night, pitch: st.ground ? st.pitch : s.pitch }), seed = () => 1 + Math.floor(Math.random() * 9e5), up = r.won ? (k < OVERS.length - 1 ? matchStage(lv, OVERS[k + 1], !!st.batFirst, seed(), me.team) : lv < 2 ? matchStage((lv + 1) as 1 | 2, 2, !!st.batFirst, seed(), me.team) : null) : null, same = () => go.play(at(matchStage(lv, st.overs!, !!st.batFirst, seed(), me.team)));
+  const G = e.querySelector('.go')!, A = e.querySelector('.again')!; if (up) { G.textContent = `Next: ${up.overs} overs, ${LEVELS[up.difficulty].toLowerCase()}`; press(G, () => { me.pick = { ...me.pick, level: up.difficulty, overs: up.overs! }; keepMe(); sfx('ok'); go.play(at(up)); }); A.textContent = 'Play again'; press(A, same); } else { G.textContent = 'Play again'; press(G, () => { sfx('ok'); same(); }); A.textContent = st.batFirst ? 'Bowl first' : 'Bat first'; press(A, () => go.play(at(matchStage(lv, st.overs!, !st.batFirst, seed(), me.team)))); } press(e.querySelector('.home'), go.home); return e;
+}
+
+// --- World Tour ----------------------------------------------------------------------------------------------------------------
+export const tourGoals = (m: Mission): string[] => starsFor(m);
+const salt = () => 1 + Math.floor(Math.random() * 9e5);
+export function missionSheet(m: Mission, V: Verdict, r: Run, n: TourNews, go: Go): HTMLElement {
+  const won = V.done, at = MISSIONS.indexOf(m), next = MISSIONS[at + 1];
+  const e = el(`<div class="card res job ${won ? 'won' : 'lost'}"><h2></h2>${starRow(r.stars)}<p class="what"></p><div class="marks">${r.marks.slice(-30).map(k => `<i class="${k === 'W' ? 'w' : k === '4' ? 'f' : k === '6' ? 's' : k === '0' ? 'z' : 'r'}">${k === '0' ? '' : k}</i>`).join('')}</div>
+    <ul class="goals">${tourGoals(m).map((g, i) => `<li class="${i < r.stars ? 'on' : ''}">${star}<span>${g}</span></li>`).join('')}</ul>
+    <p class="volts">${bolt}<b></b><span>volts</span></p><div class="news"></div><button class="go"></button><div class="two"><button class="alt again">Again</button><button class="alt home">Tour map</button></div></div>`);
+  put(e.querySelector('h2'), won ? (m.boss ? `${m.boss} is beaten` : 'Job done') : 'Not this time'); put(e.querySelector('.what'), won ? m.name : `${m.name}. ${m.goal.k === 'defend' ? `They got there with ${V.have}` : m.goal.k === 'survive' ? `Out after ${plural(V.have, 'ball')}` : `${V.have} of ${V.of} done`}`); put(e.querySelector('.volts b'), num(r.volts));
+  const N = e.querySelector('.news')!, tell = (c: string, t: string) => { const p = el(`<p style="--c:${c}"><i></i></p>`); p.appendChild(document.createTextNode(t)); N.appendChild(p); };
+  for (const s of n.stops) tell('#5affa8', `New stadium open: ${STOPS[s].name}`);
+  for (const p of n.powers) tell(hex(powerById(p.id).c), p.isNew ? `New power: ${powerById(p.id).name}. ${powerById(p.id).line}` : `+${p.n} ${powerById(p.id).name}`);
+  for (const t of n.trophies) tell('#ffd21e', `Trophy: ${t}`);
+  const G = e.querySelector<HTMLElement>('.go')!, onward = won && next && jobOpen(next.id); G.textContent = onward ? 'Next job' : won ? 'Tour map' : 'Try again';
+  press(G, () => { sfx('ok'); if (onward) go.play(missionStage(next, salt())); else if (won) go.home(); else go.play(missionStage(m, salt())); }); press(e.querySelector('.again'), () => go.play(missionStage(m, salt()))); press(e.querySelector('.home'), go.home); if (!won) e.querySelector('.again')!.remove();
+  let k = 0; e.querySelectorAll<HTMLElement>('.res > .stars .star.on').forEach((s, i) => { s.style.animationDelay = `${0.35 + i * 0.28}s`; k++; }); for (let i = 0; i < k; i++) setTimeout(() => sfx('tick', 1), 380 + i * 280); return e;
 }

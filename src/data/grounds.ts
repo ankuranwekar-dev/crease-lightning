@@ -17,4 +17,16 @@ export const GROUNDS: Ground[] = [
 ];
 /** The home of the nightly chase. It is kept out of the list, so tours, cups and the calibration keep their thirteen grounds. */
 export const ARENA: Ground = { id: 'skyline', name: 'SKYLINE ARENA', city: 'Voltara', country: '', rx: 64, ry: 68, pitch: 'flat', weather: 'sunny', altitude: 20, tempC: 26, outfield: 1.6, crowd: [0x2f6bff, 0xffc928, 0xff4f8a], landmark: 'skyline' };
-export const groundById = (id: string) => (id === ARENA.id ? ARENA : GROUNDS.find(g => g.id === id)!);
+/** Grounds of the World Tour that exist nowhere else. What makes each one play differently is real: its size, its thin or heavy
+ *  air, the wind over it and the strip in the middle. Kept out of the list above for the same reason as the arena. */
+export const TOUR: Ground[] = [
+  // a lane ground between old houses: the square boundaries are very short, straight is long
+  { id: 'gully', name: 'PURANI GALI', city: 'Rangpura Old City', country: '', rx: 44, ry: 66, pitch: 'cracked', weather: 'sunny', altitude: 230, tempC: 34, outfield: 1.5, crowd: [0xe8542c, 0x1fa3a0, 0xf6d25a], landmark: 'gully' },
+  // high in the mountains: the air is a third thinner, so a ball in the air carries much further and swings much less
+  { id: 'snowline', name: 'SNOWLINE BOWL', city: 'Khumra Pass', country: '', rx: 68, ry: 74, pitch: 'flat', weather: 'sunny', altitude: 3600, tempC: 5, outfield: 2.0, crowd: [0xd8323c, 0x2a5fd0, 0xf2f4f8], landmark: 'peaks', sky: 'aurora' },
+  // a desert pan: the longest boundaries anywhere and the fastest outfield, so the twos and threes are there to be run
+  { id: 'saltpan', name: 'SALT FLATS OVAL', city: 'Dhahri Basin', country: '', rx: 80, ry: 86, pitch: 'flat', weather: 'sunny', altitude: 20, tempC: 41, outfield: 1.35, crowd: [0xf2a13c, 0x8c2f39, 0xf3e6c8], landmark: 'dunes', sky: 'sunset' },
+  // a headland: a stiff wind that carries the ball to off for a right-hander and blows back at straight hits; cold heavy air
+  { id: 'gale', name: 'GALE POINT', city: 'Skerry Head', country: '', rx: 63, ry: 68, pitch: 'green', weather: 'overcast', altitude: 8, tempC: 11, outfield: 1.9, crowd: [0x1f6feb, 0xf5f5f5, 0xffb000], landmark: 'lighthouse', wind: [8, -3], sky: 'storm' },
+];
+export const groundById = (id: string) => (id === ARENA.id ? ARENA : TOUR.find(g => g.id === id) ?? GROUNDS.find(g => g.id === id)!);

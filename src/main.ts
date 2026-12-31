@@ -19,6 +19,9 @@ import * as arena from './play/home';
 import * as chase from './play/chase';
 import * as stages from './play/stages';
 import * as progress from './play/progress';
+import * as tour from './play/tour';
+import * as powers from './play/powers';
+import * as grounds from './data/grounds';
 import './style.css';
 import './play/play.css';
 
@@ -33,7 +36,7 @@ async function boot() {
   try { await fonts; await v3.loading; } catch (e) { console.error(e); clearInterval(tick); say.textContent = 'Some of the game did not arrive. Check your connection, then reload the page.'; return; }
   clearInterval(tick); bar.style.width = '96%'; const app = new App(root, v3); app.requality(); app.backdrop = v => { crane(v, performance.now() / 1000); paint(v); };
   // used by the automated browser tests
-  Object.assign(window, { __cl: app, __dev: { menus, screens, MatchScene, wc, store, createMatch, setupBall, autoStep, Rng, BallSim, phases, settings: store.settings, poses: P, teams: TEAMS, scenery, goldenHashes, audio, arena, chase, stages, progress } });
+  Object.assign(window, { __cl: app, __dev: { menus, screens, MatchScene, wc, store, createMatch, setupBall, autoStep, Rng, BallSim, phases, settings: store.settings, poses: P, teams: TEAMS, scenery, goldenHashes, audio, arena, chase, stages, progress, tour, powers, grounds } });
   // what the playtest runner may ask; development only
   if (import.meta.env.DEV) Object.assign(window, { render_game_to_text: () => { const t = app.top as unknown as { constructor: { name: string }; phase?: string; m?: { innings: { runs: number; balls: number }[] } }; const i = t?.m?.innings.at(-1); return JSON.stringify({ screen: t?.constructor.name.replace(/^_/, '') ?? '', phase: t?.phase ?? '', bowled: (i?.balls ?? 0) > 0, quality: v3.lens.level }); } });
   await new Promise(r => setTimeout(r, 30)); app.set(new menus.TitleScene(), false); app.start(); requestAnimationFrame(() => requestAnimationFrame(() => { load.classList.add('done'); setTimeout(() => load.remove(), 700); }));

@@ -1,4 +1,12 @@
-# Status: v3.1.0
+# Status: v3.2.0
+
+- **World Tour** (`src/play/tour.ts`): ten stadiums, thirty jobs, stars, six powers (`powers.ts`), supply drones, twelve trophies, a fly-over before each job. Every job is winnable by the automatic player (`npx tsx tools/tour.ts`); the hardest are the last three.
+- **New grounds:** Purani Gali, Snowline Bowl, Salt Flats and Gale Point. Gale Point has a wind that the simulation uses (zero on every other ground, so old replay fingerprints are unchanged).
+- **Home:** no bottom bar. The default view is front on and the camera button is larger.
+- **Movement:** fielders' run, walk, wait, stand, cheer and appeal are animated in Blender (`public/3d/motion.json`). Batting, bowling and catching stay in code so that bat and hand meet the ball.
+- **Not checked yet:** a real phone in a hand.
+
+## v3.1.0
 
 Version 3.1 answers the first play-test of the arena.
 

@@ -19,13 +19,15 @@ export function swingAtSpeed(v: number, air: Air, reCrit = 1.95e5): number {
 }
 
 export function accel(b: Ball, air: Air, cd: number, out: number[]) {
-  const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
+  // drag, lift and swing all come from the air going past the ball, so a wind is taken off its speed first
+  const ux = b.vx - (air.wx ?? 0), uy = b.vy - (air.wy ?? 0);
+  const v = Math.sqrt(ux * ux + uy * uy + b.vz * b.vz);
   const k = (air.rho * BALL_A) / (2 * BALL_M);
-  let ax = -k * cd * v * b.vx, ay = -k * cd * v * b.vy, az = -k * cd * v * b.vz - G;
+  let ax = -k * cd * v * ux, ay = -k * cd * v * uy, az = -k * cd * v * b.vz - G;
   const w = Math.sqrt(b.wx * b.wx + b.wy * b.wy + b.wz * b.wz);
   if (w > 1 && v > 0.5) {
     // Magnus force along w x v. Only the spin component across the flight path produces lift.
-    const cx = b.wy * b.vz - b.wz * b.vy, cy = b.wz * b.vx - b.wx * b.vz, cz = b.wx * b.vy - b.wy * b.vx;
+    const cx = b.wy * b.vz - b.wz * uy, cy = b.wz * ux - b.wx * b.vz, cz = b.wx * uy - b.wy * ux;
     const c = Math.sqrt(cx * cx + cy * cy + cz * cz);
     if (c > 1e-6) {
       const sPerp = (BALL_R * (c / v)) / v;
@@ -35,10 +37,10 @@ export function accel(b: Ball, air: Air, cd: number, out: number[]) {
   }
   if (b.cs !== 0) {
     // Swing acts horizontally, square to the flight path.
-    const h = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+    const h = Math.sqrt(ux * ux + uy * uy);
     if (h > 1) {
       const f = (k * b.cs * v * v) / h;
-      ax += f * -b.vy * 1; ay += f * b.vx; // (-vy, vx): for vy < 0 this is +x
+      ax += f * -uy * 1; ay += f * ux; // (-vy, vx): for vy < 0 this is +x
     }
   }
   out[0] = ax; out[1] = ay; out[2] = az;

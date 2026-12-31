@@ -2,7 +2,7 @@
 
 A 3D cricket game for the browser with real ball physics, inspired by 90s console cricket. It works on a phone and on a laptop, and offline after the first visit.
 
-**The arena:** play a match with one finger: 2, 4, 6 or 10 overs, easy, medium or hard. You bat and you bowl. There is also a new chase every day, a tower of fifty floors, and Sudden Death.
+**The arena:** play a match with one finger: 2, 4, 6 or 10 overs, easy, medium or hard. You bat and you bowl. There is also a World Tour of ten stadiums and thirty jobs, a new chase every day, a tower of fifty floors, and Sudden Death.
 
 **Full matches:** Quick Match (5, 10, 20 or 50 overs), Test Match (full or compact), World Cup (12 teams), Nets.
 
@@ -22,6 +22,7 @@ The camera button changes the view: behind the bat, off stump, leg stump or fron
 **To bowl:** drag the gold ring to where the ball should pitch, choose the ball and the field, and press Bowl. Tap when the rings meet.
 
 - **Match:** each side has 3, 5, 7 or 10 wickets for 2, 4, 6 or 10 overs.
+- **World Tour:** ten stadiums, three jobs at each, and the third job is a named rival. Chases, lit circles to hit, runs along the ground, clean hits in a row, batting out time, and bowling jobs. Stars open the next stadium and six powers that last six balls. A supply drone sometimes flies over: hit it for a free charge. Twelve trophies.
 - **Tonight's chase:** the same balls for everyone on the same date. You get three tries. Each day you play adds to your streak.
 - **The Tower:** fifty chases, each with three stars. Every fifth floor has a boss. The tower in the skyline lights up as you climb.
 - **Sudden Death:** one wicket. Each over asks for more runs.
@@ -29,7 +30,7 @@ The camera button changes the view: behind the bat, off stump, leg stump or fron
 
 On a laptop, drag with the mouse, or hold an arrow key and press Z (ground), X (air) or C (block). Space and V move the batter.
 
-`npx tsx tools/chase.ts` plays the stages with three thumbs of different quality and prints how often each one wins.
+`npx tsx tools/chase.ts` plays the stages with three thumbs of different quality and prints how often each one wins. `npx tsx tools/tour.ts` does the same for the thirty tour jobs.
 
 ## Controls in full matches
 

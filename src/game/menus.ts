@@ -19,7 +19,7 @@ import * as Hud from './hud';
 import { VIEWS } from './film';
 
 declare const __BUILD__: string;
-export const VERSION = `V3.1.0 ${typeof __BUILD__ === 'string' ? __BUILD__ : 'DEV'}`;
+export const VERSION = `V3.2.0 ${typeof __BUILD__ === 'string' ? __BUILD__ : 'DEV'}`;
 /** the way to the arena, filled in at start-up so that the two halves of the game do not need each other to load */ export const door: { home: () => Scene } = { home: () => new MainMenu() };
 const newSeed = () => (Date.now() ^ (performance.now() * 1000)) >>> 1;
 

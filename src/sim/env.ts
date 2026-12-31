@@ -22,7 +22,9 @@ export function airFor(g: Ground, w: Weather, night: boolean): Air {
   const mu = 1.716e-5 * dpow(T / 273.15, 1.5) * (384 / (T + 111));
   // Humidity itself does not make a ball swing. Cloud cover calms ground-heated turbulence, which keeps the
   // laminar side of the ball laminar for longer: a small, real effect.
-  return { rho, mu, swing: w === 'overcast' ? 1.15 : w === 'humid' ? 1.0 : 0.95 };
+  const air: Air = { rho, mu, swing: w === 'overcast' ? 1.15 : w === 'humid' ? 1.0 : 0.95 };
+  if (g.wind) { air.wx = g.wind[0]; air.wy = g.wind[1]; }
+  return air;
 }
 
 const BASE: Record<PitchType, PitchState> = {

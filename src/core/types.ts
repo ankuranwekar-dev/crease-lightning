@@ -30,6 +30,8 @@ export interface Ground {
   pitch: PitchType; weather: Weather; altitude: number; tempC: number;
   outfield: number; // rolling deceleration, m/s^2
   crowd: number[]; landmark: string;
+  /** a steady wind over the ground, m/s along world x and y */ wind?: [number, number];
+  /** a sky of its own, for the eye only */ sky?: 'aurora' | 'sunset' | 'storm';
 }
 /** Physical state of the strip at a given moment. */
 export interface PitchState {
@@ -41,7 +43,7 @@ export interface PitchState {
   rough: number;    // 0..1 footmarks
 }
 export interface BallState { overs: number; white: boolean }
-export interface Air { rho: number; mu: number; swing: number } // density, viscosity, stability multiplier
+export interface Air { rho: number; mu: number; swing: number; wx?: number; wy?: number } // density, viscosity, stability multiplier
 
 export type VariationId =
   | 'stock' | 'out' | 'in' | 'offcut' | 'legcut' | 'slower' | 'effort'

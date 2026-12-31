@@ -9,7 +9,7 @@ import { startNextMut } from '../sim/rules';
 // What there is to play in the arena: one chase a day, fifty floors of a tower, and one that only ends when you are out.
 export type Attack = 'pace' | 'spin' | 'mixed' | 'quick' | 'wrist';
 export interface Stage {
-  kind: 'daily' | 'tower' | 'sudden' | 'match'; /** a match: how long, and whether the player bats first */ overs?: number; batFirst?: boolean; id: string; name: string; line: string; op: string; need: number; balls: number; wkts: number;
+  kind: 'daily' | 'tower' | 'sudden' | 'match' | 'tour'; /** tour: which job, at which ground, by night, and whether the player bowls */ mission?: string; ground?: string; night?: boolean; bowl?: boolean; /** a match: how long, and whether the player bats first */ overs?: number; batFirst?: boolean; id: string; name: string; line: string; op: string; need: number; balls: number; wkts: number;
   attack: Attack; pitch: PitchType; difficulty: Difficulty; field: Preset; deep: number; seed: number; /** balls to spare for the third star */ spare: number; floor?: number; boss?: string;
 }
 export const FLOORS = 50;
@@ -60,8 +60,9 @@ export function attackOf(st: Stage): Player[] {
 }
 /** A match that is already in its last overs, with the player's side batting second. */
 export function stageMatch(st: Stage, me: string): Live {
-  if (st.kind === 'match') return createMatch({ format: 'od', overs: st.overs!, days: 1, teams: [me, st.op], ground: ARENA.id, pitch: st.pitch, night: true, difficulty: st.difficulty, human: 0, freeHit: true, seed: st.seed, wickets: st.wkts, label: st.name }, 0, st.batFirst);
+  if (st.kind === 'match') return createMatch({ format: 'od', overs: st.overs!, days: 1, teams: [me, st.op], ground: st.ground ?? ARENA.id, pitch: st.pitch, night: st.night ?? true, difficulty: st.difficulty, human: 0, freeHit: true, seed: st.seed, wickets: st.wkts, label: st.name }, 0, st.batFirst);
   const op = st.op === me ? TEAMS[(TEAMS.findIndex(t => t.id === me) + 1) % TEAMS.length].id : st.op, overs = st.kind === 'sudden' ? 50 : st.balls / 6;
-  const cfg: MatchConfig = { format: 'od', overs, days: 1, teams: [op, me], ground: ARENA.id, pitch: st.pitch, night: true, difficulty: st.difficulty, human: 1, freeHit: true, seed: st.seed, label: st.name };
+  // when the player bowls in a job, his side has batted already and the others are after the runs
+  const cfg: MatchConfig = { format: 'od', overs, days: 1, teams: st.bowl ? [me, op] : [op, me], ground: st.ground ?? ARENA.id, pitch: st.pitch, night: st.night ?? true, difficulty: st.difficulty, human: st.bowl ? 0 : 1, freeHit: true, seed: st.seed, label: st.name };
   const L = createMatch(cfg, 0, true), i = L.m.innings[0]; i.runs = (st.kind === 'sudden' ? 9999 : st.need) - 1; i.balls = overs * 6; i.done = 'overs'; startNextMut(L.m); return L;
 }
