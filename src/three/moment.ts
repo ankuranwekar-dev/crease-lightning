@@ -17,19 +17,21 @@ function across(F: Fielder, f: number): [number, number] {
   if (f === 0 && F.y < 0) return [(Math.abs(F.vx) > 0.05 ? F.vx : F.x) < 0 ? -1 : 1, 0.12]; if (Math.hypot(F.vx, F.vy) > 0.5) return [F.vx, F.vy];
   const x = F.x, y = F.y - 1.5, l = Math.hypot(x, y) || 1, px = y / l, py = -x / l, s = F.vx * px + F.vy * py < 0 || (F.vx === 0 && F.vy === 0 && f % 2) ? -1 : 1; return [px * s - (x / l) * 0.15, py * s - (y / l) * 0.15];
 }
+/** walking or running, chosen by how fast he is going; the stride comes from the distance covered, so the feet do not slide */
+const gait = (v: number, metres: number) => ({ clip: { name: v < 2.4 ? 'walk' : 'run', at: metres } });
 function fielder(sim: BallSim, F: Fielder, f: number, o: MomentOpts): [string, Pose] {
   const t = o.t, h = F.p.look.height, b = sim.ball, since = t - F.since, bp: V3 = [b.x, b.y, b.z], held = sim.holder === f;
-  if (o.cheer !== undefined && F.state !== 'dive' && (f < 6 || held)) return held || f === 1 || f === 0 ? ['cheer', { ...P.cheerPose(F.x, F.y, F.face, h, o.cheer + f), handL: 'fist', handR: 'fist' }] : ['run', P.runPose(F.x, F.y, Math.atan2(-F.x, 4 - F.y), h, o.cheer * 4 + f, 3.5)];
-  if (o.appeal !== undefined && /keeper|slip|short|silly/.test(F.pos)) return ['appeal', { ...P.appealPose(F.x, F.y, Math.atan2(-F.x, 22 - F.y), h, o.appeal), handL: 'open', handR: 'open' }];
+  if (o.cheer !== undefined && F.state !== 'dive' && (f < 6 || held)) return held || f === 1 || f === 0 ? ['cheer', { ...P.cheerPose(F.x, F.y, F.face, h, o.cheer + f), handL: 'fist', handR: 'fist', clip: { name: 'cheer', at: o.cheer + f * 0.17 } }] : ['run', { ...P.runPose(F.x, F.y, Math.atan2(-F.x, 4 - F.y), h, o.cheer * 4 + f, 3.5), ...gait(3.5, o.cheer * 4 + f) }];
+  if (o.appeal !== undefined && /keeper|slip|short|silly/.test(F.pos)) return ['appeal', { ...P.appealPose(F.x, F.y, Math.atan2(-F.x, 22 - F.y), h, o.appeal), handL: 'open', handR: 'open', clip: { name: 'appeal', at: o.appeal + f * 0.11 } }];
   switch (F.state) {
     case 'dive': return ['dive', { ...P.divePose(F.x, F.y, ...across(F, f), h, Math.min(1, since / 0.35), held ? [F.x + Math.sin(F.face), F.y + Math.cos(F.face), 0.15] : bp), handL: 'cup', handR: 'cup' }];
     case 'gather': return f === 0 && !sim.bat?.ball && F.y < 0 && since < 0.6 ? ['kgather', { ...P.keeperPose(F.x, F.y, 0, h, 0.8, [F.x, F.y + 0.35, 0.95]), handL: 'cup', handR: 'cup' }] : ['gather', { ...P.gatherPose(F.x, F.y, F.face, h, 0.25 + since * 1.4), handL: 'cup', handR: 'cup' }];
     case 'throw': return ['throw', { ...P.throwPose(F.x, F.y, F.face, h, Math.min(1, 0.55 + since * 2.2)) }];
     case 'catch': return ['catch', { ...P.catchPose(F.x, F.y, F.face, h, bp, since), handL: 'cup', handR: 'cup' }];
-    case 'run': { const v = Math.hypot(F.vx, F.vy); return f === 1 && sim.liveT >= 0 && t - sim.liveT < 0.25 ? ['bowl', P.bowlerPose(F.p, sim.path.release.x, t, false)] : ['run', { ...P.runPose(F.x, F.y, F.face, h, F.run, Math.max(1.5, v), { phase: f * 0.37 }), look: v > 2 ? [b.x, b.y, Math.max(0.8, b.z)] : undefined }]; }
+    case 'run': { const v = Math.hypot(F.vx, F.vy); return f === 1 && sim.liveT >= 0 && t - sim.liveT < 0.25 ? ['bowl', P.bowlerPose(F.p, sim.path.release.x, t, false)] : [v < 2.4 ? 'walk' : 'run', { ...P.runPose(F.x, F.y, F.face, h, F.run, Math.max(1.5, v), { phase: f * 0.37 }), ...gait(v, F.run + f * 1.1), look: v > 2 ? [b.x, b.y, Math.max(0.8, b.z)] : undefined }]; }
     default: {
       if (f === 0) { const c = crossY(sim.path, F.y + 0.4), up = c ? P2(t, c.t - 0.34, c.t - 0.06) : 0, near = c && t > c.t - 0.16 && !sim.bat?.ball && sim.liveT < 0; return ['keeper', { ...P.keeperPose(F.x, F.y, 0, h, up, near && c ? [b.x * 0.6 + F.x * 0.4, F.y + 0.42, Math.max(0.15, c.z)] : undefined), handL: 'cup', handR: 'cup' }]; }
-      const close = /slip|gully|short|silly/.test(F.pos), id = (o.idle ?? 0) + f * 1.9; if (t < -1.55) { const s = P.standPose(F.x, F.y, F.face, h, id) as Pose; if (f % 3 === 1) { const a = F.face, R = [Math.cos(a), -Math.sin(a)], B = [-Math.sin(a), -Math.cos(a)]; s.hr = [F.x + R[0] * 0.2 + B[0] * 0.05, F.y + R[1] * 0.2 + B[1] * 0.05, h * 0.575]; s.hl = [F.x - R[0] * 0.2 + B[0] * 0.05, F.y - R[1] * 0.2 + B[1] * 0.05, h * 0.575]; s.elbow = [B[0], B[1], -0.1]; } return ['stand', s]; } return ['ready', { ...P.readyPose(F.x, F.y, F.face, h, close ? 0.85 : t < 0 ? 0.1 : 0.32), handL: 'cup', handR: 'cup' }];
+      const close = /slip|gully|short|silly/.test(F.pos), id = (o.idle ?? 0) + f * 1.9; if (t < -1.55) { const s = P.standPose(F.x, F.y, F.face, h, id) as Pose; if (f % 3 === 1) { const a = F.face, R = [Math.cos(a), -Math.sin(a)], B = [-Math.sin(a), -Math.cos(a)]; s.hr = [F.x + R[0] * 0.2 + B[0] * 0.05, F.y + R[1] * 0.2 + B[1] * 0.05, h * 0.575]; s.hl = [F.x - R[0] * 0.2 + B[0] * 0.05, F.y - R[1] * 0.2 + B[1] * 0.05, h * 0.575]; s.elbow = [B[0], B[1], -0.1]; } s.clip = { name: f % 3 === 1 ? 'standBack' : 'stand', at: id }; return ['stand', s]; } return ['ready', { ...P.readyPose(F.x, F.y, F.face, h, close ? 0.85 : t < 0 ? 0.1 : 0.32), handL: 'cup', handR: 'cup', clip: { name: close ? 'low' : 'ready', at: (o.idle ?? 0) + f * 0.83 } }];
     }
   }
 }

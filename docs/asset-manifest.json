@@ -40,6 +40,21 @@
       }
     },
     {
+      "id": "movement",
+      "role": "running, walking, waiting, standing, cheering and appealing, played on the cricketer's joints; batting, bowling, keeping, catching and throwing are solved in code so hands and bat meet the ball",
+      "path": "public/3d/motion.json",
+      "status": "approved",
+      "technical": {
+        "format": "sampled bone rotations",
+        "clips": 8
+      },
+      "source": {
+        "kind": "generated",
+        "script": "tools/blender/motion.py",
+        "tool": "Blender (bpy), IK and F-curves"
+      }
+    },
+    {
       "id": "figure-mask",
       "role": "baked shade and colour areas",
       "path": "public/3d/figure-mask.webp",

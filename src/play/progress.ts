@@ -2,9 +2,11 @@ import { load, save } from '../engine/store';
 import { dayBefore, dayKey, FLOORS } from './stages';
 // What the player keeps: floors and stars, the daily streak, records, volts and the bats they unlock.
 export interface Run { won: boolean; runs: number; wkts: number; used: number; left: number; stars: number; volts: number; marks: string[] }
-export interface Progress { v: 1; /** matches by level and length, such as '0-2' */ matches: Record<string, { w: number; l: number; best: number }>; pick: { level: 0 | 1 | 2; overs: number; bat: boolean }; view: number; bowlView: number; team: string; volts: number; floors: Record<number, { s: number; b: number }>; days: Record<string, { tries: number; best: Run | null }>; streak: { n: number; last: string; max: number }; sudden: { runs: number; overs: number }; bat: number; sixes: number; games: number; taught: boolean }
-const fresh = (): Progress => ({ v: 1, matches: {}, pick: { level: 0, overs: 2, bat: true }, view: 0, bowlView: 0, team: 'ind', volts: 0, floors: {}, days: {}, streak: { n: 0, last: '', max: 0 }, sudden: { runs: 0, overs: 0 }, bat: 0, sixes: 0, games: 0, taught: false });
-export const me: Progress = { ...fresh(), ...(load<Partial<Progress>>('arena') ?? {}) };
+export interface Progress { v: 1; /** matches by level and length, such as '0-2' */ matches: Record<string, { w: number; l: number; best: number }>; pick: { level: 0 | 1 | 2; overs: number; bat: boolean }; view: number; bowlView: number; /** the view has been set to front on once */ front: boolean; team: string; volts: number; floors: Record<number, { s: number; b: number }>; days: Record<string, { tries: number; best: Run | null }>; streak: { n: number; last: string; max: number }; sudden: { runs: number; overs: number }; bat: number; sixes: number; games: number; taught: boolean }
+const fresh = (): Progress => ({ v: 1, matches: {}, pick: { level: 0, overs: 2, bat: true }, view: 3, bowlView: 0, front: true, team: 'ind', volts: 0, floors: {}, days: {}, streak: { n: 0, last: '', max: 0 }, sudden: { runs: 0, overs: 0 }, bat: 0, sixes: 0, games: 0, taught: false });
+const saved = load<Partial<Progress>>('arena') ?? {};
+// front on became the starting view: players from before it get it once, and may then change it
+export const me: Progress = { ...fresh(), ...saved, ...(saved.front ? {} : { view: 3, front: true }) };
 export const keepMe = () => save('arena', me);
 export const TRIES = 3;
 export interface Bat { name: string; at: number; c: number }

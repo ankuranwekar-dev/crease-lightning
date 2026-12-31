@@ -10,7 +10,7 @@ export const headingOf = (view: number): 1 | -1 => (view === 3 ? -1 : 1);
 export function flickToField(dir: number, heading: 1 | -1): number { let a = heading === 1 ? dir : 180 + dir; while (a > 180) a -= 360; while (a <= -180) a += 360; return a; }
 export function stance(view: number, hand: number, tall: boolean, spin = false): Shot {
   const E = { exact: true, ball: 2.8 };
-  if (view === 3) return tall ? { x: 0.3, y: 37, z: 5.3, tx: 0, ty: 3, tz: 0.62, fov: 16.5, ...E } : { x: 0.3, y: 37, z: 5.3, tx: 0, ty: 4, tz: 0.9, fov: 11.5, ...E };
+  if (view === 3) return tall ? { x: 0.3, y: 37, z: 6.3, tx: 0, ty: 3, tz: 1.15, fov: 16.5, ...E } : { x: 0.3, y: 37, z: 5.3, tx: 0, ty: 4, tz: 0.9, fov: 11.5, ...E };
   if (view === 1) return tall ? { x: hand * 1.4, y: -3.5, z: 1.6, tx: -hand * 1.2, ty: 9, tz: 1.02, fov: 58, ...E } : { x: hand * 1.75, y: -3.3, z: 1.55, tx: -hand * 0.3, ty: 9, tz: 1.45, fov: 44, ...E };
   if (view === 2) return tall ? { x: -hand * 1.9, y: -4.1, z: 1.75, tx: hand * 0.9, ty: 9, tz: 1.02, fov: 58, ...E } : { x: -hand * 2.05, y: -3.5, z: 1.65, tx: hand * 0.5, ty: 9, tz: 1.45, fov: 44, ...E };
   // the keeper stands up to the stumps for a spinner: look over him instead of leaving him out

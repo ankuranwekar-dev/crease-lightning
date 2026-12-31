@@ -8,7 +8,10 @@ export interface Pose extends Spec {
   handL?: HandPose; handR?: HandPose; /** a direction each palm should face, if it matters */ palmL?: V3; palmR?: V3; /** and where the fingers point */ fingL?: V3; fingR?: V3;
   /** knees apart (radians, + = outwards) */ splay?: number; /** toe-down angle of each foot, overrides the automatic one */ pitchL?: number; pitchR?: number;
   /** hands swapped on the bat (never needed for a mirrored pose) */ curve?: number;
+  /** a movement animated in Blender, used in place of the solved limbs: `at` is metres run for a gait, seconds otherwise */ clip?: { name: string; at: number };
 }
+/** public/3d/motion.json, written by tools/blender/motion.py: pelvis positions and bone turns, sample by sample */
+export interface MotionData { bones: string[]; clips: Record<string, { n: number; stride: number; secs: number; p: number[]; q: number[] }> }
 export interface FigureData { bones: string[]; par: number[]; head: number[][]; tail: number[][] }
 
 const v = (a?: V3 | number[]) => new Vector3(a?.[0] ?? 0, a?.[1] ?? 0, a?.[2] ?? 0), cl = (x: number, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
@@ -30,6 +33,7 @@ export class Skeleton3 {
     const R = (b: string) => this.rest[this.id[b]]; this.hand = { l: this.handFrame('l'), r: this.handFrame('r') };
     this.lu = R('lowerarm_l').distanceTo(R('upperarm_l')); this.lf = R('hand_l').distanceTo(R('lowerarm_l')); this.lt = R('calf_l').distanceTo(R('thigh_l')); this.ls = R('foot_l').distanceTo(R('calf_l'));
   }
+  /** the Blender clips, once loaded */ motion: MotionData | null = null;
   readonly hand: Record<'l' | 'r', { fwd: Vector3; dors: Vector3; lat: Vector3 }>; readonly lu: number; readonly lf: number; readonly lt: number; readonly ls: number;
   private handFrame(s: 'l' | 'r') { const R = (b: string) => this.rest[this.id[b + '_' + s]], w = R('hand'), fwd = R('middle_01').clone().sub(w).normalize(), i = R('index_01').clone().sub(R('pinky_01')), lat = i.addScaledVector(fwd, -i.dot(fwd)).normalize(), dors = lat.clone().cross(fwd).multiplyScalar(s === 'l' ? 1 : -1).normalize(); return { fwd, dors, lat }; } // lat: little finger → index finger
 }
@@ -45,8 +49,30 @@ export class Rig {
     const n = d.clone().normalize(), c = cl((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1), p = pole.clone().addScaledVector(n, -pole.dot(n)); if (p.lengthSq() < 1e-6) p.set(n.y, n.z, n.x).addScaledVector(n, -(n.y * n.x + n.z * n.y + n.x * n.z)); p.normalize();
     return { mid: a.clone().addScaledVector(n, l1 * c).addScaledVector(p, l1 * Math.sqrt(1 - c * c)), end: a.clone().add(d), hinge: p.clone().cross(n).normalize() };
   }
+  /** the head turns towards a point, on top of whatever the chest is doing */
+  private gaze(P: Pose, qc: Quaternion, F: Vector3, s: number) {
+    const id = this.k.id, neck = id.neck_01, hd = id.head, X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0); this.place(neck);
+    let f: Vector3; if (P.look) { const w = v(P.look).sub(this.pos[neck].clone().add(new Vector3(0, 0, 0.12 * s))); f = w.lengthSq() > 1e-4 ? w.normalize() : F.clone(); } else f = F.clone().addScaledVector(UP, -0.05).normalize();
+    const cf = Y.clone().applyQuaternion(qc), cr = X.clone().applyQuaternion(qc); let yaw = Math.atan2(f.dot(cr), f.dot(cf)); yaw = cl(yaw, -1.35, 1.35); const pitch = cl(Math.asin(cl(f.dot(UP), -1, 1)), -0.95, 0.75), hf = new Vector3(cf.x, cf.y, 0); if (hf.lengthSq() < 1e-4) hf.copy(F); hf.normalize(); const hr = new Vector3(hf.y, -hf.x, 0), flat = hf.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(hr, Math.sin(yaw)), dir = flat.multiplyScalar(Math.cos(pitch)).addScaledVector(UP, Math.sin(pitch)), qh = fr(dir, dir.clone().cross(UP)).multiply(fr(Y, Y.clone().cross(UP)).invert());
+    this.set(neck, qc.clone().slerp(qh, 0.45)); this.place(hd); this.set(hd, qh);
+  }
+  private fingers(sd2: 'l' | 'r', kind: HandPose) {
+    const k = this.k, id = k.id, L = sd2 === 'l', H = k.hand[sd2], qH = this.rot[id['hand_' + sd2]], C = CURL[kind], lat = H.lat, dir = L ? -1 : 1;
+    FIN.forEach((f, fi) => { let a = 0; for (let j = 1; j <= 3; j++) { const i = id[`${f}_0${j}_${sd2}`]; a += kind === 'point' && fi === 0 ? 0.03 : C.f[j - 1] * (1 + (fi - 1) * 0.07); this.place(i); const q = new Quaternion().setFromAxisAngle(lat, a * dir); const spread = new Quaternion().setFromAxisAngle(H.dors, (fi - 1.4) * C.spread * dir); this.set(i, qH.clone().multiply(spread).multiply(q)); } });
+    { let a = 0; const ta = H.fwd.clone().multiplyScalar(0.75).addScaledVector(H.dors, 0.5).normalize(); for (let j = 1; j <= 3; j++) { const i = id[`thumb_0${j}_${sd2}`]; a += C.th[j - 1]; this.place(i); this.set(i, qH.clone().multiply(new Quaternion().setFromAxisAngle(ta, a * dir))); } }
+  }
+  /** a Blender clip, turned to face the way he faces and stood where he stands */
+  private play(P: Pose, C: MotionData['clips'][string], names: string[], s: number) {
+    const k = this.k, id = k.id, at = P.clip!.at, u = C.stride ? at / (C.stride * s) : at / C.secs, x = (u - Math.floor(u)) * C.n, i0 = Math.floor(x) % C.n, i1 = (i0 + 1) % C.n, a = x - Math.floor(x), nb = names.length;
+    const yaw = new Quaternion().setFromAxisAngle(UP, -P.face), pel = id.pelvis, p = (i: number, j: number) => C.p[i * 3 + j], q = new Quaternion();
+    this.pos[pel].set(p(i0, 0) + (p(i1, 0) - p(i0, 0)) * a, p(i0, 1) + (p(i1, 1) - p(i0, 1)) * a, p(i0, 2) + (p(i1, 2) - p(i0, 2)) * a).multiplyScalar(s).applyQuaternion(yaw); this.pos[pel].x += P.x; this.pos[pel].y += P.y;
+    names.forEach((name, b) => { const i = id[name], o0 = (i0 * nb + b) * 4, o1 = (i1 * nb + b) * 4; q.set(C.q[o1], C.q[o1 + 1], C.q[o1 + 2], C.q[o1 + 3]); this.rot[i].set(C.q[o0], C.q[o0 + 1], C.q[o0 + 2], C.q[o0 + 3]).slerp(q, a).premultiply(yaw); this.place(i); });
+    if (P.look) { this.gaze(P, this.rot[id.spine_03], new Vector3(Math.sin(P.face), Math.cos(P.face), 0), s); }
+    this.fingers('l', P.handL ?? 'relax'); this.fingers('r', P.handR ?? 'relax');
+  }
   solve(P: Pose, height: number, build = 1) {
     const k = this.k, id = k.id, s = (this.s = height / 1.8); void build;
+    const C = P.clip && k.motion?.clips[P.clip.name]; if (C) return this.play(P, C, k.motion!.bones, s);
     const F = new Vector3(Math.sin(P.face), Math.cos(P.face), 0), R = new Vector3(Math.cos(P.face), -Math.sin(P.face), 0), ln = P.lean ?? 0, sd = P.side ?? 0, tw = P.twist ?? 0, ht = P.hipTwist ?? tw * 0.35;
     const S = new Vector3(0, 0, Math.cos(ln) * Math.cos(sd)).addScaledVector(F, Math.sin(ln)).addScaledVector(R, Math.sin(sd)).normalize();
     const axis = (t: number) => R.clone().multiplyScalar(Math.cos(t)).addScaledVector(F, Math.sin(t)), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
@@ -60,11 +86,7 @@ export class Rig {
     this.set(pel, qp); this.pos[pel].set(P.x, P.y, hz).add(hipOff.applyQuaternion(qp));
     for (const [b, t] of chain) { const i = id[b], q = qp.clone().slerp(qc0, t); if (cur) q.multiply(new Quaternion().setFromAxisAngle(X, -cur * t)); this.set(i, q); this.place(i); }
     const chest = id.spine_03, qc = this.rot[chest];
-    // head
-    const neck = id.neck_01, hd = id.head; { const up = UP.clone().lerp(S, 0.35).normalize(); let f = F.clone().applyAxisAngle(UP, 0); this.place(neck);
-      if (P.look) { const w = v(P.look).sub(this.pos[neck].clone().add(new Vector3(0, 0, 0.12 * s))); if (w.lengthSq() > 1e-4) f = w.normalize(); } else { f = F.clone().multiplyScalar(1).addScaledVector(UP, -0.05).normalize(); }
-      const cf = Y.clone().applyQuaternion(qc), cr = X.clone().applyQuaternion(qc); let yaw = Math.atan2(f.dot(cr), f.dot(cf)); yaw = cl(yaw, -1.35, 1.35); const pitch = cl(Math.asin(cl(f.dot(UP), -1, 1)), -0.95, 0.75), hf = new Vector3(cf.x, cf.y, 0); if (hf.lengthSq() < 0.02) hf.copy(F); hf.normalize().applyAxisAngle(UP, -yaw); const fw = hf.multiplyScalar(Math.cos(pitch)).addScaledVector(UP, Math.sin(pitch)), right = fw.clone().cross(up).normalize(), qh = fr(right, fw).multiply(base);
-      this.set(neck, qc.clone().slerp(qh, 0.45)); this.place(hd); this.set(hd, qh); }
+    this.gaze(P, qc, F, s);
     // legs
     for (const sd2 of ['l', 'r'] as const) {
       const th = id['thigh_' + sd2], ca = id['calf_' + sd2], ft = id['foot_' + sd2], ba = id['ball_' + sd2], L = sd2 === 'l', f = L ? P.fl : P.fr, toe = P.face + (L ? P.toeL ?? -0.12 : P.toeR ?? 0.12), tf = new Vector3(Math.sin(toe), Math.cos(toe), 0); this.place(th);
@@ -102,10 +124,7 @@ export class Rig {
       if (qh) { // share the forearm twist
         const rel = qf.clone().invert().multiply(qh), ax = r2.clone().normalize(), p = ax.dot(new Vector3(rel.x, rel.y, rel.z)); let an = 2 * Math.atan2(p, rel.w); if (an > Math.PI) an -= 2 * Math.PI; if (an < -Math.PI) an += 2 * Math.PI; qf.multiply(new Quaternion().setFromAxisAngle(ax, cl(an, -2.2, 2.2) * 0.62)); this.set(fa, qf); this.place(ha); this.set(ha, qh);
       } else { this.set(fa, qf); this.place(ha); this.set(ha, qf); }
-      // fingers
-      const qH = this.rot[ha], C = CURL[kind], lat = H.lat, dir = L ? -1 : 1;
-      FIN.forEach((f, fi) => { let a = 0; for (let j = 1; j <= 3; j++) { const i = id[`${f}_0${j}_${sd2}`]; a += kind === 'point' && fi === 0 ? 0.03 : C.f[j - 1] * (1 + (fi - 1) * 0.07); this.place(i); const q = new Quaternion().setFromAxisAngle(lat, a * dir); if (C.spread) q.multiply(new Quaternion().setFromAxisAngle(H.dors, (1.3 - fi) * C.spread * 2 * dir)); this.set(i, qH.clone().multiply(q)); } });
-      { let a = 0; const ta = H.fwd.clone().multiplyScalar(0.75).addScaledVector(H.dors, 0.5).normalize(); for (let j = 1; j <= 3; j++) { const i = id[`thumb_0${j}_${sd2}`]; a += C.th[j - 1]; this.place(i); this.set(i, qH.clone().multiply(new Quaternion().setFromAxisAngle(ta, a * dir))); } }
+      this.fingers(sd2, kind);
     }
   }
   /** 4x4 column-major matrices, bone space → world, for the skinning texture */

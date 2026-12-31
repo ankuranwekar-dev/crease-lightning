@@ -8,15 +8,16 @@ export class Hud {
   readonly root = el(`<div class="play" role="application" aria-label="Cricket: flick to bat">
     <div class="pad"></div>
     <header>
-      <div class="lb"><button class="ic pause" aria-label="Pause"><i></i><i></i></button><button class="ic cam" aria-label="Change the view"><svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.500 6H7l1.500-2h7L17 6h2.500A1.500 1.500 0 0 1 21 7.500v10a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500zM12 8.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></button></div>
+      <div class="lb"><button class="ic pause" aria-label="Pause"><i></i><i></i></button></div>
       <div class="strip"><div class="sc"><b></b><strong></strong><span></span></div><p class="who"><b></b><span></span></p><div class="nd"><strong></strong><span></span></div><div class="rail"><i></i><u></u></div></div>
     </header>
     <div class="pips" aria-hidden="true"></div>
+    <button class="cam" aria-label="Change the camera angle"><svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.500 6H7l1.500-2h7L17 6h2.500A1.500 1.500 0 0 1 21 7.500v10a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500zM12 8.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><span><small>Camera</small><b></b></span></button>
     <div class="pop" aria-live="polite"></div>
     <p class="say"></p>
     <footer>
       <div class="mv"><button class="ic l" aria-label="Move left"><svg viewBox="0 0 20 20"><path d="M13 3 5 10l8 7z"/></svg></button><button class="ic r" aria-label="Move right"><svg viewBox="0 0 20 20"><path d="m7 3 8 7-8 7z"/></svg></button><em>Move</em></div>
-      <div class="pw"><div class="ch">${bolt.repeat(5)}<em></em></div><div class="bar"><i></i><u style="left:${NOTCH * 100}%"></u></div><p><span>Along the ground</span><span>In the air</span></p></div>
+      <div class="pw"><div class="ch">${bolt.repeat(5)}<em></em></div><div class="bar"><i></i><u style="left:${NOTCH * 100}%"></u></div><p><span>Ground</span><span>Air</span></p></div>
       <canvas class="map" width="208" height="208" aria-hidden="true"></canvas>
     </footer>
     <div class="bl"><div class="chips"></div><div class="row"><div class="opt"><button class="fd"><small>Field</small><b></b></button><button class="sd"><small>Side</small><b></b></button></div><button class="go bw">Bowl</button></div></div>
@@ -28,6 +29,7 @@ export class Hud {
     this.q('.rail i').style.transform = `scaleX(${Math.min(1, s.part).toFixed(3)})`; this.q('.rail u').style.left = `${(s.time * 100).toFixed(1)}%`;
     const p = s.pips.join() + '/' + s.slots; if (p !== this.pipKey) { this.pipKey = p; const n = Math.max(s.slots, s.pips.length); this.q('.pips').innerHTML = Array.from({ length: n }, (_, i) => { const v = s.pips[i]; return `<i class="${v === undefined ? (i === s.pips.length ? 'now' : '') : v === 'W' ? 'w' : v === '4' ? 'f' : v === '6' ? 's' : v === '0' ? 'z' : 'r'}">${v === undefined ? '' : v === '0' ? '' : v}</i>`; }).join(''); }
   }
+  camera(name: string) { put(this.q('.cam b'), name); }
   /** a word that hits the middle of the screen */
   pop(big: string, small = '', cls = '') { const p = this.q('.pop'); p.innerHTML = ''; const e = el(`<div class="${cls}"><strong></strong><span></span></div>`); put(e.querySelector('strong'), big); put(e.querySelector('span'), small); p.appendChild(e); this.popT = performance.now(); }
   clearPop(after = 0) { if (this.popT && performance.now() - this.popT > after) { this.q('.pop').innerHTML = ''; this.popT = 0; } }
