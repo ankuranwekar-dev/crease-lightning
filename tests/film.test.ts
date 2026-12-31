@@ -42,6 +42,23 @@ describe('film cameras', () => {
     }
     expect(n).toBeGreaterThan(60); expect(used.size).toBeGreaterThan(11);
   }, 120000);
+  it('replays: no camera shakes. Inside one angle the picture never turns one way and straight back', () => {
+    let worst = 0, shakes = 0;
+    for (const { s, n: k } of balls) {
+      const sim = new BallSim(s); sim.runToEnd(); const o = sim.outcome; if (!o.wicket && !o.boundary && !o.dropped && k % 11) continue;
+      const r = new Replay(s, sim.inputs, F.replayCut(sim, o, new Rng(k, 3)), true); let take = -1, T = 0; const seenDirs: [number, number][] = [];
+      while (!r.over && T < 20) {
+        r.step(1 / 60); T += 1 / 60; const c = r.shot(); if (r.i !== take) { take = r.i; seenDirs.length = 0; }
+        seenDirs.push([(Math.atan2(c.tx - c.x, c.ty - c.y) * 180) / Math.PI, (Math.atan2(c.tz - c.z, Math.hypot(c.tx - c.x, c.ty - c.y)) * 180) / Math.PI]); if (seenDirs.length > 3) seenDirs.shift();
+        if (seenDirs.length === 3) for (const j of [0, 1] as const) { const wrap = (d: number) => ((d + 540) % 360) - 180, a = wrap(seenDirs[1][j] - seenDirs[0][j]), b = wrap(seenDirs[2][j] - seenDirs[1][j]); if (a * b < 0) { const jerk = Math.min(Math.abs(a), Math.abs(b)) / c.fov; worst = Math.max(worst, jerk); if (jerk > 0.02) shakes++; } }
+      }
+    }
+    expect(shakes, `worst ${worst.toFixed(3)} of the picture`).toBe(0);
+  }, 120000);
+  it('holding the ball turns the camera only as far as it must, so it never snaps', () => {
+    const s: F.Shot = { x: 0, y: 0, z: 0, tx: 0, ty: 10, tz: 0, fov: 30 }; const lim = 30 * 0.36; let last = 0;
+    for (let deg = 0; deg <= 60; deg += 0.25) { const a = (deg * Math.PI) / 180, p: P3 = [Math.sin(a) * 10, Math.cos(a) * 10, 0], c = F.keep(s, p), yaw = (Math.atan2(c.tx, c.ty) * 180) / Math.PI; expect(yaw).toBeCloseTo(Math.max(0, deg - lim), 5); expect(yaw - last).toBeLessThan(0.26); last = yaw; }
+  });
   it('playing views show the batter, the landing area and the bowler, clear of the men in the way', () => {
     for (const v of [0, 1, 2, 3] as F.ViewId[]) for (const h of [1, -1]) { const s = F.playShot(v, h); for (const p of [[0, 0, 0.7], [-0.3 * h, 1.2, 1.7], [0.3, 7, 0], [-0.3, 3, 0], [0, 19, 2.1]] as P3[]) expect(seen(s, p), `${F.VIEWS[v]} ${p}`).toBe(true); }
     for (const { s } of balls.slice(0, 200)) { const sim = new BallSim(s), c = F.playShot(3, sim.hand), b = sim.path.bounces[0]; if (b && b.y > 1.5 && Math.abs(b.x) < 1) expect(F.blocked(c, [b.x, b.y, 0.05], F.people(sim).filter(q => q[2] === 0 && q[1] < -3), [])).toBe(false); }

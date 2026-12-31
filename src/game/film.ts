@@ -25,7 +25,7 @@ export function inPicture(s: Shot, p: V3, aspect = 16 / 9): [number, number] | n
 export function keep(s: Shot, p: V3, part = 0.36): Shot {
   const off = offAxis(s, p), lim = s.fov * part; if (off <= lim || off > 170) return s;
   const n = (v: V3): V3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, L = Math.hypot(s.tx - s.x, s.ty - s.y, s.tz - s.z), a = n([s.tx - s.x, s.ty - s.y, s.tz - s.z]), b = n([p[0] - s.x, p[1] - s.y, p[2] - s.z]), R = Math.PI / 180, S = Math.sin(off * R), i = Math.sin(lim * R) / S, j = Math.sin((off - lim) * R) / S;
-  return { ...s, tx: s.x + (a[0] * j + b[0] * i) * L, ty: s.y + (a[1] * j + b[1] * i) * L, tz: s.z + (a[2] * j + b[2] * i) * L };
+  return { ...s, tx: s.x + (a[0] * i + b[0] * j) * L, ty: s.y + (a[1] * i + b[1] * j) * L, tz: s.z + (a[2] * i + b[2] * j) * L };
 }
 /** Everybody on the field, as feet positions. The first is left out when he is the subject. */
 export function people(sim: BallSim): [number, number, number][] { const R: [number, number, number][] = sim.fielders.map((f, i) => [f.x, f.y, i]); R.push([0.05, 24.2, 13], [-sim.hand * 23, 0.5, 14]); sim.runners.forEach((r, i) => R.push([i ? r.x : -0.3 * sim.hand, r.y, 11 + i])); return R; }
@@ -81,7 +81,7 @@ export function fateOf(sim: BallSim): Fate {
 const inside = (g: Ground, x: number, y: number, m: number): [number, number] => { const q = Math.hypot(x / (g.rx - m), (y - CY) / (g.ry - m)); return q > 1 ? [x / q, CY + (y - CY) / q] : [x, y]; };
 /** One film camera on the ball. It moves with weight, and it always holds the ball in the picture. */
 export class TrackCam {
-  shot: Shot = { ...deliveryShot() }; private on = false; private d: [number, number]; private s: 1 | -1; private who = -1;
+  shot: Shot = { ...deliveryShot() }; private st: Shot = this.shot; private h = 1; private h1 = 1; private gone = 0; private on = false; private d: [number, number]; private s: 1 | -1; private who = -1;
   constructor(readonly kind: Track, sim: BallSim, readonly end: Fate, side: 1 | -1 = 1) {
     const b = sim.ball, l = Math.hypot(end.x - b.x, end.y - b.y); this.d = l > 3 ? [(end.x - b.x) / l, (end.y - b.y) / l] : (h => [b.vx / h, b.vy / h] as [number, number])(Math.hypot(b.vx, b.vy) || 1); this.s = side; this.who = sim.chaser;
     if (kind === 'rail') { const c = sim.chaser >= 0 ? sim.fielders[sim.chaser] : null; if (c) this.s = (c.x - b.x) * -this.d[1] + (c.y - b.y) * this.d[0] > 0 ? -1 : 1; side = this.s; /* the man chasing is on the far side, so he runs through the picture */ const P = (s: number) => Math.hypot((b.x - this.d[1] * s * 9) / sim.s.ground.rx, (b.y + this.d[0] * s * 9 - CY) / sim.s.ground.ry); if (P(side) > P(-side)) this.s = -side as 1 | -1; }
@@ -94,14 +94,18 @@ export class TrackCam {
     else if (k === 'sky') { const [x, y] = inside(g, B[0] - dx * 9 + px * 2.5, B[1] - dy * 9 + py * 2.5, 4); w = { x, y, z: 1.8 + B[2] * 0.66, tx: B[0] + dx * 5, ty: B[1] + dy * 5, tz: B[2] + 0.2, fov: 38, ball: 3.3 }; km = 5; }
     else if (k === 'land') { const [x, y] = inside(g, E.x - dx * 21 + px * 5, E.y - dy * 21 + py * 5, 5), past = !inRope(g, B[0], B[1]); w = tall({ x, y, z: 1.7, tx: past ? B[0] : mix(B[0], E.x + dx * 12, 0.5), ty: past ? B[1] : mix(B[1], E.y + dy * 12, 0.5), tz: 0, fov: 37, ball: 3.3 }, 23, 0.4, B, 32, 58); ka = 8; }
     else if (k === 'under') { const n = Math.hypot(E.x / (g.rx * g.rx), (E.y - CY) / (g.ry * g.ry)) || 1, nx = E.x / (g.rx * g.rx) / n, ny = (E.y - CY) / (g.ry * g.ry) / n; w = tall({ x: E.x + nx * 3.6 + px * 3, y: E.y + ny * 3.6 + py * 3, z: 1.6, tx: mix(B[0], 0, 0.4), ty: mix(B[1], 4, 0.4), tz: 0, fov: 40, ball: 3.3 }, 60, -2.4, B, 26, 58); ka = 9; }
-    else if (k === 'rope') { const n = Math.hypot(E.x / (g.rx * g.rx), (E.y - CY) / (g.ry * g.ry)) || 1, nx = E.x / (g.rx * g.rx) / n, ny = (E.y - CY) / (g.ry * g.ry) / n, out = !inRope(g, B[0], B[1], -0.6), q: V3 = out ? [E.x - dx * 6, E.y - dy * 6, 0.7] : B; w = { x: E.x + nx * 3.4 + px * 1.7, y: E.y + ny * 3.4 + py * 1.7, z: 1.45, tx: mix(q[0], 0, 0.06), ty: mix(q[1], 4, 0.06), tz: Math.max(0.1, q[2] * 0.9), fov: 26 }; ka = out ? 2.5 : 11; hold = !out; }
+    else if (k === 'rope') { const n = Math.hypot(E.x / (g.rx * g.rx), (E.y - CY) / (g.ry * g.ry)) || 1, nx = E.x / (g.rx * g.rx) / n, ny = (E.y - CY) / (g.ry * g.ry) / n, out = !inRope(g, B[0], B[1], -0.6); this.gone = out || this.gone ? this.gone + dt : 0; const back = smooth(0, 1.1, this.gone), q: V3 = [mix(B[0], E.x - dx * 6, back), mix(B[1], E.y - dy * 6, back), mix(B[2], 0.7, back)]; /* the look comes back off the rope gradually */ w = { x: E.x + nx * 4.2 + px * 2.1, y: E.y + ny * 4.2 + py * 2.1, z: 2.1, tx: mix(q[0], 0, 0.06), ty: mix(q[1], 4, 0.06), tz: Math.max(0.1, q[2] * 0.9), fov: 26 }; ka = mix(11, 2.5, back); hold = !this.gone; }
     else { const F = sim.fielders[sim.holder >= 0 ? sim.holder : this.who], dead = sim.holder >= 0, [x, y] = inside(g, E.x + dx * 5.2 + px * 2.9, E.y + dy * 5.2 + py * 2.9, -3.4), S: Shot = { x, y, z: 1.0, tx: F.x, ty: F.y, tz: 1.3, fov: 38, ball: 3.3 }; w = dead ? S : tall({ ...S, tx: mix(F.x, B[0], 0.12), ty: mix(F.y, B[1], 0.12) }, Math.hypot(F.x - x, F.y - y), -0.5, B, 36, 66); hold = !dead; km = 3; }
     if (k === 'chase' || k === 'rail' || k === 'drone') { const F = sim.chaser >= 0 ? sim.fielders[sim.chaser] : null, q = F ? Math.hypot(F.x - B[0], F.y - B[1]) : 99; if (F && q < 26) { const m = 0.3 * (1 - q / 26) + 0.12; w = { ...w, tx: mix(w.tx, F.x, m), ty: mix(w.ty, F.y, m) }; } }
-    if (k === 'catch' || k === 'land') { const S = this.on ? this.shot : w; for (const [x, y] of people(sim)) { const q = Math.hypot(S.x - x, S.y - y); if (q < 3 && q > 0.01) { w = { ...w, x: w.x + ((S.x - x) / q) * (3 - q) * 2.4, y: w.y + ((S.y - y) / q) * (3 - q) * 2.4 }; km = 7; } } }
+    if (k === 'catch' || k === 'land') { const S = this.on ? this.st : w; for (const [x, y] of people(sim)) { const q = Math.hypot(S.x - x, S.y - y); if (q < 3 && q > 0.01) { w = { ...w, x: w.x + ((S.x - x) / q) * (3 - q) * 2.4, y: w.y + ((S.y - y) / q) * (3 - q) * 2.4 }; km = 7; } } }
     // step over anybody in the way: a camera never passes through a man, and nobody fills the picture by accident
-    if (k !== 'rope' && k !== 'land' && k !== 'catch') { const S = this.on ? this.shot : w; let near = 99; for (const [x, y] of people(sim)) near = Math.min(near, Math.hypot(x - S.x, y - S.y), Math.hypot(x - w.x, y - w.y)); const up = 3.3 * (1 - smooth(2.2, 6, near)); if (w.z < up) w = { ...w, z: up }; if (near < 6) kz = 14; }
-    if (!this.on) { this.shot = w; this.on = true; } else { const m = ease(km, dt), a = ease(ka, dt), s = this.shot; this.shot = { x: mix(s.x, w.x, m), y: mix(s.y, w.y, m), z: mix(s.z, w.z, kz ? ease(kz, dt) : m), tx: mix(s.tx, w.tx, a), ty: mix(s.ty, w.ty, a), tz: mix(s.tz, w.tz, a), fov: mix(s.fov, w.fov, ease(6, dt)), ball: w.ball }; }
-    if (hold) this.shot = keep(this.shot, [B[0], B[1], B[2]]);
+    if (k !== 'rope' && k !== 'land' && k !== 'catch') { const S = this.on ? this.st : w; let near = 99; for (const [x, y] of people(sim)) near = Math.min(near, Math.hypot(x - S.x, y - S.y), Math.hypot(x - w.x, y - w.y)); const up = 3.3 * (1 - smooth(2.2, 6, near)); if (w.z < up) w = { ...w, z: up }; if (near < 6) kz = 14; }
+    // The camera's own glide (st) and the turn that holds the ball are kept apart. When the turn was fed back into the glide, the
+    // glide pulled the camera off the ball again and the turn snapped it back, several times a second: the picture shook.
+    const first = !this.on; if (first) { this.st = w; this.on = true; } else { const m = ease(km, dt), a = ease(ka, dt), s = this.st; this.st = { x: mix(s.x, w.x, m), y: mix(s.y, w.y, m), z: mix(s.z, w.z, kz ? ease(kz, dt) : m), tx: mix(s.tx, w.tx, a), ty: mix(s.ty, w.ty, a), tz: mix(s.tz, w.tz, a), fov: mix(s.fov, w.fov, ease(6, dt)), ball: w.ball }; }
+    // letting go of the ball is gradual too, or the camera swings back in one picture
+    this.h1 = first ? (hold ? 1 : 0) : this.h1 + ((hold ? 1 : 0) - this.h1) * ease(5, dt); this.h = first ? this.h1 : this.h + (this.h1 - this.h) * ease(5, dt); const held = this.h > 0.001 ? keep(this.st, [B[0], B[1], B[2]]) : this.st;
+    this.shot = this.h > 0.999 ? held : this.h > 0.001 ? blend(this.st, held, this.h) : this.st;
   }
 }
 /** Cuts between cameras while the ball is live. When there is a run to judge, the high camera stays on. */
@@ -176,7 +180,9 @@ export class Flight {
   private p: V3 | null = null; private v: V3 = [0, 0, 0];
   step(sim: BallSim, dt: number): V3 | undefined {
     const b = sim.ball; if (sim.phase !== 'dead' || sim.holder >= 0 || inRope(sim.s.ground, b.x, b.y, -4)) { this.p = null; return undefined; }
-    if (!this.p) { this.p = [b.x, b.y, b.z]; this.v = [b.vx, b.vy, b.vz]; if (b.z < 0.4) this.v = [0, 0, 0]; }
-    if (this.p[2] > 0.05 && Math.hypot(...this.v) > 0) { const n = Math.min(dt, 0.05); this.v[2] -= 9.81 * n; for (const i of [0, 1, 2]) this.p[i] += this.v[i] * n; if (this.p[2] < 0.05) { this.p[2] = 0.05; this.v = [0, 0, 0]; } } return this.p;
+    if (!this.p) { this.p = [b.x, b.y, b.z]; this.v = [b.vx, b.vy, b.z < 0.4 ? 0 : b.vz]; }
+    const n = Math.min(dt, 0.05);
+    if (this.p[2] > 0.4 || this.v[2] !== 0) { this.v[2] -= 9.81 * n; for (const i of [0, 1, 2]) this.p[i] += this.v[i] * n; if (this.p[2] < 0.05) { this.p[2] = 0.05; this.v[2] = 0; } }
+    else { const slow = Math.exp(-n * 9); /* into the cushion: quickly, but not in one picture */ for (const i of [0, 1] as const) { this.p[i] += this.v[i] * n; this.v[i] *= slow; } } return this.p;
   }
 }
